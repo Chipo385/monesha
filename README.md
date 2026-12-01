@@ -52,7 +52,7 @@ js/assistant.js       site assistant: fixed answers in the browser, no AI servic
 js/detail.js          trees, farmyard equipment, lighting, and the low-power quality tier
 js/terrain.js         procedural landscape: noise, river carving, erosion, drainage, parcels
 js/suitability.js     illustrative crop scoring model
-assets/logo.svg       favicon (depth aperture on a dark tile)
+assets/logo.svg       favicon (depth mark on a dark tile)
 assets/icons/         PNG app icons (generated)
 assets/og.jpg         social preview card, 1200×630 (generated)
 assets/renders/       WebP stills of each 3D view, story chapter and before/after (generated)

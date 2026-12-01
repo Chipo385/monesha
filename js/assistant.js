@@ -15,7 +15,7 @@ const KB = [
   { k: 'where area district zambia lusaka province near based', a: 'We are based in Lusaka and work in Zambia. Send us the location of your land and we will tell you how we can help.', l: [['Send a location', 'index.html#contact']] },
   { k: 'location pin gps coordinates maps link send', a: 'Easiest ways to send a location: press “Use my location” while on the land, paste a Google Maps link or coordinates, or search and tap the map.', l: [['Open the form', 'index.html#contact']] },
   { k: 'job jobs career careers intern hiring vacancy', a: 'Roles and the application form are on the careers page.', l: [['Careers', 'careers.html']] },
-  { k: 'monesha mean meaning name', a: 'Monesha means “look deeply” in Bemba.', l: [['About us', 'index.html#about']] },
+  { k: 'monesha mean meaning name', a: 'Monesha is Bemba for looking better, deeper and clearer: deeper vision. That is what we do for your land.', l: [['About us', 'index.html#about']] },
   { k: 'contact phone whatsapp email call talk human person book', a: 'Use the enquiry form and the team will get back to you.', l: [['Contact form', 'index.html#contact']], contact: true },
 ];
 const HINTS = ['What do you offer?', 'How do you find water?', 'What can my land grow?', 'How do I send my location?'];
