@@ -288,7 +288,8 @@ const lin = (c) => new THREE.Vector3(...c);
 export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGroundClick, labels, tip, low = false, trees: withTrees = true, layer: startLayer = null, rotate = true, drone: withDrone = false, pins: pinRoot = null } = {}) {
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DPR = devicePixelRatio || 1;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: DPR < 1.5 && !low, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: DPR < 1.5 && !low, powerPreference: 'high-performance' });
+  renderer.setClearColor(0x000000, 0);   // transparent until the survey draws, so the still behind shows through
   renderer.setPixelRatio(Math.min(DPR, low ? 1.25 : 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
@@ -332,7 +333,7 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
       const w = MODES.map((_, k) => (k === i ? 1 : 0));
       target.set(w[0], w[1], w[2], w[3]); target2.set(w[4], w[5], 0, 0);
       if (name === 'under' || name === 'earth') clearPick();
-      frameGoal = name === 'under' ? { elev: 0.2, dist: 14.5 } : { elev: 0.4, dist: 10.8 };
+      frameGoal = name === 'under' ? { elev: 0.2, dist: 14.5 } : { elev: 0.4, dist: 13.5 };
       framing = 1;
     },
     setStage() {},
@@ -364,6 +365,7 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
   };
 
   if (startLayer) { api.setLayer(startLayer); uniforms.uMode.value.copy(target); uniforms.uMode2.value.copy(target2); }
+  else { frameGoal = { elev: 0.4, dist: 13.5 }; framing = 1; }
 
   let stream = null;
   if (withTrees && !SHARED.points) {
@@ -441,7 +443,7 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
 
     // Trees: real laser returns, streamed so the scan can start before the file finishes
     const total = meta.points, STRIDE = 7;
-    const want = low ? Math.min(total, 300000) : total;
+    const want = low ? Math.min(total, 200000) : total;
     const geo = new THREE.BufferGeometry();
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), S);
     geo.setDrawRange(0, 0);
@@ -475,7 +477,16 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
     try {
       const res = await stream.req;
       const reader = res.body.getReader();
-      let carry = new Uint8Array(0), last = 0;
+      let carry = new Uint8Array(0), last = 0, sent = 0;
+      // send only the newly arrived points to the GPU, never the whole buffer again
+      const flush = () => {
+        if (n <= sent) return;
+        const pa = geo.attributes.position, ha = geo.attributes.aHag;
+        pa.addUpdateRange(sent * 3, (n - sent) * 3); pa.needsUpdate = true;
+        ha.addUpdateRange(sent, n - sent); ha.needsUpdate = true;
+        sent = n;
+        geo.setDrawRange(0, n);
+      };
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -491,16 +502,14 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
         n += cnt;
         // upload only what arrived, a few times a second rather than on every chunk
         const now = performance.now();
-        if (now - last > 120 || n >= want) {
+        if (now - last > 250 || n >= want) {
           last = now;
-          for (const at of ['position', 'aHag']) { const ba = geo.attributes[at]; ba.needsUpdate = true; }
-          geo.setDrawRange(0, n);
+          flush();
           onProgress?.(n / want);
         }
         if (n >= want) { reader.cancel().catch(() => {}); break; }
       }
-      for (const at of ['position', 'aHag']) geo.attributes[at].needsUpdate = true;
-      geo.setDrawRange(0, n);
+      flush();
     } finally {
       stream.done(n ? { aQ, aH: aPH, n } : null);
     }
@@ -804,7 +813,8 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
       sph.setFromVector3(off);
       const kk = snapNext ? 1 : k * 0.8;
       sph.phi += (Math.PI / 2 - frameGoal.elev - sph.phi) * kk;
-      sph.radius += (frameGoal.dist * (cutOn ? 0.78 : 1) - sph.radius) * kk;
+      const fit = Math.max(1, 1.3 / camera.aspect);   // narrow screens: step back so the whole farm stays in view as it turns
+      sph.radius += (frameGoal.dist * fit * (cutOn ? 0.78 : 1) - sph.radius) * kk;
       camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));
       framing = Math.max(0, framing - dt * 0.7);
     }

@@ -263,3 +263,4 @@
 .m-pins .pin { transition: opacity .3s; }
 .m-frame .m-note { max-width: calc(100% - 250px); }
 @media (max-width: 560px) { .m-frame .m-note { max-width: calc(100% - 28px); top: 44px; } }
+.fv-tip[hidden] { display: none; }
