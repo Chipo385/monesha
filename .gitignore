@@ -15,3 +15,9 @@ reference/
 
 # Internal brand rules: on this drive only
 docs/
+stitch/
+code.html
+assets/stitch/
+
+# Survey data build tools: they name the public data sources, so they stay on this drive
+tools/farm/

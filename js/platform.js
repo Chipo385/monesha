@@ -1,7 +1,17 @@
 // Watch platform demo: KPIs, farm map with alerts, vigour chart, fields, visits, reports.
 // All data is simulated and deterministic, built around the same farm as the 3D twin.
 import { $, $$ } from './common.js';
-import { mulberry32 } from './terrain.js';
+
+/** Small seeded random generator, so the demo readings are the same on every visit. */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 const html = document.documentElement;
 const DAY = 864e5;
@@ -36,20 +46,19 @@ function curve({ peak, start = 0.18, mid = 4.5, k = 0.9, dip = null, flat = fals
   });
 }
 const FIELDS = [
-  { id: 'p1', name: 'Pivot 1', crop: 'Maize, irrigated', ha: 10.2, ndvi: curve({ peak: 0.84, mid: 4 }), chart: true },
-  { id: 'p2', name: 'Pivot 2', crop: 'Soybean, irrigated', ha: 10.2, ndvi: curve({ peak: 0.8, mid: 4.4, dip: { from: 9, by: 0.14 } }), chart: true,
-    note: 'Canopy thinning in the north-east quarter; pattern consistent with fall armyworm.' },
-  { id: 'b7', name: 'Block 7', crop: 'Maize, rain-fed lowland', ha: 18.0, ndvi: curve({ peak: 0.72, mid: 5.5, k: 0.7, dip: { from: 10, by: 0.06 } }), chart: true,
-    note: 'Waterlogging risk: 62 mm forecast in 48 h, drain D2 near capacity.' },
-  { id: 'oa', name: 'Orchard A', crop: 'Citrus, year 4', ha: 19.7, ndvi: curve({ peak: 0.7, flat: true, dip: { from: 9, by: 0.05 } }),
-    note: 'Red-edge index down 11% in 9 days, rows 14–19.' },
-  { id: 'pc', name: 'Plantation C', crop: 'Eucalyptus, year 3', ha: 18.4, ndvi: curve({ peak: 0.76, flat: true }) },
-  { id: 'b4', name: 'Block 4', crop: 'Soybean, rain-fed', ha: 22.1, ndvi: curve({ peak: 0.74, mid: 5, k: 0.8 }) },
+  { id: 'ug', name: 'Upper grove', crop: 'Orchard, mature trees, hillside', ha: 24.6, ndvi: curve({ peak: 0.82, flat: true, dip: { from: 9, by: 0.13 } }), chart: true,
+    note: 'Canopy thinning on rows 40–52; pattern consistent with mites.' },
+  { id: 'lg', name: 'Lower grove', crop: 'Orchard, mature trees, by the creek', ha: 18.9, ndvi: curve({ peak: 0.8, flat: true, dip: { from: 10, by: 0.06 } }), chart: true,
+    note: 'Vigour down 11% in 9 days near the creek; check for root rot in wet ground.' },
+  { id: 'v1', name: 'Valley block 1', crop: 'Orchard, young trees', ha: 3.2, ndvi: curve({ peak: 0.66, mid: 5, k: 0.7, dip: { from: 10, by: 0.05 } }), chart: true,
+    note: 'Flood risk: 62 mm forecast in 48 h, valley drain near capacity.' },
+  { id: 'v2', name: 'Valley block 2', crop: 'Orchard, young trees', ha: 2.7, ndvi: curve({ peak: 0.68, mid: 5, k: 0.8 }) },
+  { id: 'cb', name: 'Contour block', crop: 'Orchard, terraced', ha: 4.1, ndvi: curve({ peak: 0.74, flat: true }) },
 ];
 FIELDS.forEach((f) => {
   const n = f.ndvi.length, last = f.ndvi[n - 1], prev = f.ndvi[n - 2];
   f.now = last; f.delta = last - prev;
-  f.status = f.id === 'p2' ? 'serious' : (f.note ? 'warning' : 'good');
+  f.status = f.id === 'ug' ? 'serious' : (f.note ? 'warning' : 'good');
 });
 const STATUS = {
   good: { label: 'On track', icon: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
@@ -71,17 +80,17 @@ $('#k-rain').textContent = '34';
 $('#k-rain-d').textContent = '62 mm forecast in the next 48 h';
 const nextVisit = new Date(+today + 5 * DAY);
 $('#k-visit').textContent = fmtDate(nextVisit, { weekday: 'short', day: 'numeric', month: 'short' });
-$('#k-visit-d').textContent = 'Agronomist and engineer, Pivot 2 first';
+$('#k-visit-d').textContent = 'Agronomist and engineer, upper grove first';
 $('#season-day').textContent = `Day ${SEASON_DAY} of the season`;
 
 /* ---------------- Alerts ---------------- */
 const ALERTS = [
-  { k: 'flood', title: 'Flood', where: 'Block 7 (lowland)', text: '62 mm forecast in 48 h; drain D2 near capacity. Clear D2 outlet before Thursday.', when: '06:10', sev: 'serious' },
-  { k: 'pest', title: 'Pest', where: 'Pivot 2', text: 'Canopy pattern consistent with fall armyworm. Scout within 24 h.', when: '05:55', sev: 'serious' },
-  { k: 'fire', title: 'Fire', where: 'North-east ridge', text: 'Grass fully cured, NE wind 24 km/h. Open firebreak 3.', when: '05:42', sev: 'warning' },
-  { k: 'disease', title: 'Disease', where: 'Orchard A, rows 14–19', text: 'Red-edge index down 11% in 9 days.', when: 'Yesterday', sev: 'warning' },
-  { k: 'wind', title: 'Wind', where: 'Ridge fields', text: 'Gusts to 70 km/h forecast; lodging risk on tall maize.', when: 'Mon', sev: 'warning' },
-  { k: 'change', title: 'Change', where: 'East boundary', text: '1.8 ha of new clearing detected outside the farm.', when: 'Mon', sev: 'good' },
+  { k: 'flood', title: 'Flood', where: 'Valley blocks', text: '62 mm forecast in 48 h; the valley drain is near capacity. Clear the outlet before Thursday.', when: '06:10', sev: 'serious', u: 0.62, v: 0.88 },
+  { k: 'pest', title: 'Pest', where: 'Upper grove, rows 40–52', text: 'Canopy pattern consistent with mites. Scout within 24 h.', when: '05:55', sev: 'serious', u: 0.24, v: 0.3 },
+  { k: 'fire', title: 'Fire', where: 'Bush hill', text: 'Grass fully cured, east wind 24 km/h. Open the firebreak along the grove edge.', when: '05:42', sev: 'warning', u: 0.8, v: 0.42 },
+  { k: 'disease', title: 'Disease', where: 'Lower grove, by the creek', text: 'Vigour down 11% in 9 days.', when: 'Yesterday', sev: 'warning', u: 0.5, v: 0.66 },
+  { k: 'wind', title: 'Wind', where: 'Ridge top', text: 'Gusts to 70 km/h forecast; prop the young trees.', when: 'Mon', sev: 'warning', u: 0.7, v: 0.1 },
+  { k: 'change', title: 'Change', where: 'East boundary', text: '1.8 ha of new clearing detected outside the farm.', when: 'Mon', sev: 'good', u: 0.93, v: 0.6 },
 ];
 const acked = new Set();
 function renderAlerts() {
@@ -148,7 +157,7 @@ function drawTrend() {
     SERIES.map((s, si) => `<circle class="dot s${si + 1}" cx="${x(hoverIdx)}" cy="${y(s.ndvi[hoverIdx])}" r="4.5"/>`).join('');
   chartEl.innerHTML = `
     <ul class="chart__legend">${SERIES.map((s, si) => `<li><i class="s${si + 1}"></i>${s.name}</li>`).join('')}</ul>
-    <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Line chart of mean NDVI by week for ${SERIES.map((s) => s.name).join(', ')}. Pivot 2 has fallen over the last three weeks." tabindex="0">
+    <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Line chart of mean NDVI by week for ${SERIES.map((s) => s.name).join(', ')}. Upper grove has fallen over the last three weeks." tabindex="0">
       <text class="axis-t" x="${m.l}" y="${m.t - 2}" dy="-2">NDVI</text>
       ${grid}${xTicks}${lines}${labels}${cross}
       <rect class="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}"/>
@@ -196,7 +205,7 @@ $('#trend-table-btn').addEventListener('click', (e) => {
 
 /* ---------------- Visits and reports ---------------- */
 const visits = [
-  { d: new Date(+today + 5 * DAY), t: 'Field assessment', who: 'Agronomist and engineer', what: 'Pivot 2 scouting, Orchard A rows 14–19, drain D2' },
+  { d: new Date(+today + 5 * DAY), t: 'Field assessment', who: 'Agronomist and engineer', what: 'Upper grove scouting, lower grove by the creek, valley drain' },
   { d: new Date(+today + 19 * DAY), t: 'Field assessment', who: 'Agronomist', what: 'Mid-season check, all blocks' },
   { d: new Date(+today - 9 * DAY), t: 'Borehole yield check', who: 'Hydrogeologist', what: 'BH-A pump test: 14.5 m³/h sustained', done: true },
 ];
@@ -215,29 +224,20 @@ $('#report-list').innerHTML = reports.map((r) => `
   <li><div><strong>${r.t}</strong><span>${r.k} · ${fmtDate(r.d, { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
   <button class="chip" type="button" disabled title="Not available in the demo">PDF</button></li>`).join('');
 
-/* ---------------- Map (live 3D view of the farm from above; poster if no WebGL) ---------------- */
+/* ---------------- Map: the farm from above, from its laser survey and aerial photograph ---------------- */
 const LEGENDS = {
   terrain: '<li class="mono">Markers match the alerts list</li>',
-  ndvi: '<li>Stressed <i class="ramp" style="--g:linear-gradient(90deg,#efe3a6,#c8cd78,#8db35a,#4f8a3f,#235f30)"></i> Vigorous</li>',
-  water: '<li>Dry <i class="ramp" style="--g:linear-gradient(90deg,#e3d3a4,#a9bcae,#6a9cc6,#3471b3,#1b4685)"></i> Wet</li>',
+  ndvi: '<li>Bare <i class="ramp" style="--g:linear-gradient(90deg,#8c5c38,#dbbd61,#94c24d,#2e8f38,#0a5724)"></i> Vigorous</li>',
+  water: '<li>Rain runoff traced downhill over the surveyed ground</li>',
 };
 $('#map-legend').innerHTML = LEGENDS.terrain;
-const canWebGL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
-if (canWebGL) {
-  document.addEventListener('twin:ready', (e) => e.target.closest('.is-loading')?.classList.remove('is-loading'));
-  import('./scenes.js').then(({ initWatch }) => {
-    const sky = initWatch($('#watch-canvas'), { stage: 3 });
-    $('#sky-pins').innerHTML = sky.alerts.map((a) => `<span class="pin${a.u > 0.72 ? ' pin--left' : ''}" data-k="${a.k}" style="left:${(a.u * 100).toFixed(2)}%;top:${(a.v * 100).toFixed(2)}%"><i></i><b><span>${a.label}</span></b></span>`).join('');
-    $$('[data-sky]').forEach((c) => c.addEventListener('click', () => {
-      $$('[data-sky]').forEach((x) => { x.classList.toggle('is-on', x === c); x.setAttribute('aria-pressed', String(x === c)); });
-      sky.setLayer(c.dataset.sky);
-      $('#map-legend').innerHTML = LEGENDS[c.dataset.sky];
-    }));
-  }).catch(() => html.classList.add('no-webgl'));
-} else {
-  html.classList.add('no-webgl');
-  $$('[data-sky]').forEach((c) => { c.disabled = true; });
-}
+$('#sky').classList.toggle('is-loading', false);
+$('#sky-pins').innerHTML = ALERTS.map((a) => `<span class="pin${a.u > 0.72 ? ' pin--left' : ''}" data-k="${a.k}" style="left:${(a.u * 100).toFixed(2)}%;top:${(a.v * 100).toFixed(2)}%"><i></i><b><span>${a.title}</span></b></span>`).join('');
+$$('[data-sky]').forEach((c) => c.addEventListener('click', () => {
+  $$('[data-sky]').forEach((x) => { x.classList.toggle('is-on', x === c); x.setAttribute('aria-pressed', String(x === c)); });
+  $$('[data-map]').forEach((img) => img.classList.toggle('is-on', img.dataset.map === c.dataset.sky));
+  $('#map-legend').innerHTML = LEGENDS[c.dataset.sky];
+}));
 
 /* ---------------- Section nav highlight ---------------- */
 const navLinks = $$('.app__nav a');

@@ -32,15 +32,20 @@
       var c = navigator.connection;
       var lite = saved ? saved === "1" : !!(c && (c.saveData || /2g/.test(c.effectiveType || "")));
       if (lite) { d.classList.add("lite"); return; }
-      var l = document.createElement("link");
-      l.rel = "modulepreload"; l.crossOrigin = ""; l.href = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
-      document.head.appendChild(l);
+      // the 3D library and the survey start downloading now, while the page loads
+      var add = function (rel, href, as) { var l = document.createElement("link"); l.rel = rel; l.href = href; if (as) l.as = as; l.crossOrigin = "anonymous"; document.head.appendChild(l); };
+      var cdn = "https://cdn.jsdelivr.net/npm/three@0.160.0/";
+      add("modulepreload", cdn + "build/three.module.js");
+      add("preload", "assets/farm/farm.json", "fetch");
+      add("preload", "assets/farm/farm-photo.webp", "image");
+      if (!matchMedia("(pointer: coarse)").matches) add("preload", "assets/farm/farm-trees.bin", "fetch");
     })(document.documentElement);
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/preview.css">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "ProfessionalService", "name": "Monesha Precision Tech", "alternateName": "Monesha", "email": "moneshaprecisiontech@gmail.com", "url": "https://chipo385.github.io/monesha/", "logo": "https://chipo385.github.io/monesha/assets/icons/icon-512.png", "image": "https://chipo385.github.io/monesha/assets/og.jpg", "description": "3D land mapping, crop monitoring, groundwater survey, farm design and engineering, precision spraying and farm monitoring for farms, orchards and plantations in Zambia.", "areaServed": {"@type": "Country", "name": "Zambia"}, "address": {"@type": "PostalAddress", "addressLocality": "Lusaka", "addressCountry": "ZM"}, "knowsAbout": ["Precision agriculture", "Digital twin", "Groundwater survey", "Centre pivot irrigation design", "Crop health monitoring"], "hasOfferCatalog": {"@type": "OfferCatalog", "name": "Services", "itemListElement": [{"@type": "Offer", "itemOffered": {"@type": "Service", "name": "3D Land Mapping"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Crop Monitoring"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Groundwater Survey & Mapping"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Farm Design & Engineering"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Precision Spraying"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Watch: farm monitoring"}}]}}</script>
   <script type="importmap">
     { "imports": {
@@ -55,7 +60,7 @@
   <header class="nav" id="top">
     <div class="wrap nav__inner">
       <a class="brand" href="#top" aria-label="Monesha Precision Tech home">
-        <svg class="brand__mark" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path fill="currentColor" d="M24 11L24 11A25.115 25.115 0 0 1 37.474 14.92L10.526 14.92A25.115 25.115 0 0 1 24 11ZM8.29 16.52L39.71 16.52A25.115 25.115 0 0 1 43.623 20.44L30.258 20.44A7.2 7.2 0 0 0 17.742 20.44L4.377 20.44A25.115 25.115 0 0 1 8.29 16.52ZM3.199 22.04L17.072 22.04A7.2 7.2 0 0 0 17.072 25.96L3.199 25.96A25.115 25.115 0 0 1 2 24 A25.115 25.115 0 0 1 3.199 22.04ZM30.928 22.04L44.801 22.04A25.115 25.115 0 0 1 46 24 A25.115 25.115 0 0 1 44.801 25.96L30.928 25.96A7.2 7.2 0 0 0 30.928 22.04ZM4.377 27.56L17.742 27.56A7.2 7.2 0 0 0 30.258 27.56L43.623 27.56A25.115 25.115 0 0 1 39.71 31.48L8.29 31.48A25.115 25.115 0 0 1 4.377 27.56ZM10.526 33.08L37.474 33.08A25.115 25.115 0 0 1 24 37L24 37A25.115 25.115 0 0 1 10.526 33.08Z"/><circle cx="24" cy="24" r="4.4" class="brand__dot"/></svg>
+        <svg class="brand__mark" viewBox="0 0 48 48" fill="none" aria-hidden="true"><g fill="currentColor"><rect x="17" y="7.8" width="14" height="4.4" rx="2.2"/><rect x="8" y="14.8" width="32" height="4.4" rx="2.2"/><rect x="2" y="21.8" width="14.4" height="4.4" rx="2.2"/><rect x="31.6" y="21.8" width="14.4" height="4.4" rx="2.2"/><rect x="8" y="28.8" width="32" height="4.4" rx="2.2"/><rect x="17" y="35.8" width="14" height="4.4" rx="2.2"/></g><circle cx="24" cy="24" r="4.2" class="brand__dot"/></svg>
         <span class="brand__word">monesha</span>
       </a>
       <nav class="nav__links" aria-label="Primary">
@@ -75,42 +80,92 @@
   </header>
 
   <main id="main">
-    <!-- HERO -->
-    <section class="hero hero--simple" id="twin" aria-labelledby="hero-title">
-      <div class="hero__stage is-loading" data-label="Building the digital twin">
-        <img class="poster" src="assets/renders/hero.webp" alt="" fetchpriority="high">
-        <canvas id="hero-canvas" aria-label="Interactive 3D model of a farm site. Drag to rotate." role="img"></canvas>
-        <div class="hero__fade" aria-hidden="true"></div>
-      </div>
-
-      <div class="wrap hero__content">
-        <h1 id="hero-title">Know your land<br>before you <em>invest</em>.</h1>
-        <p class="lede">We survey it by drone, find the water and design the farm, so you can decide with evidence.</p>
-        <div class="hero__cta">
-          <a class="btn btn--primary" href="#contact">Book a site survey</a>
-          <a class="btn btn--ghost" href="#services">Our services</a>
+    <!-- HERO: copy left, live twin card right -->
+    <section class="hero p-hero" id="twin" aria-labelledby="hero-title">
+      <div class="wrap p-hero__grid">
+        <div class="p-hero__text">
+          <p class="eyebrow"><span class="pulse"></span>Lusaka, Zambia · Land intelligence</p>
+          <h1 id="hero-title">Know your land before you <em>invest</em>.</h1>
+          <p class="lede">We survey it by drone, find the water and design the farm, so you can decide with evidence. Every tree, row and slope, measured.</p>
+          <div class="hero__cta"><a class="btn btn--primary" href="#contact">Book a site survey</a><a class="btn btn--ghost" href="#services">Explore services</a></div>
+        </div>
+        <div class="p-card p-twin">
+          <div class="p-card__bar">
+            <span class="p-card__t"><span class="pulse"></span>Real survey data</span>
+            <div class="seg" role="radiogroup" aria-label="How to colour the survey">
+              <button role="radio" aria-checked="true" data-layer="photo">True colour</button>
+              <button role="radio" aria-checked="false" tabindex="-1" data-layer="height">Tree height</button>
+              <button role="radio" aria-checked="false" tabindex="-1" data-layer="ndvi">Vigour</button>
+              <button role="radio" aria-checked="false" tabindex="-1" data-layer="flow">Water flow</button>
+              <button role="radio" aria-checked="false" tabindex="-1" data-layer="earth">Bare earth</button>
+              <button role="radio" aria-checked="false" tabindex="-1" data-layer="under">Underground</button>
+            </div>
+          </div>
+          <div class="viewer__canvas p-twin__canvas fv is-loading" data-label="Loading the survey">
+            <canvas id="farm-canvas" role="img" aria-label="A real hillside farm measured by an airborne laser survey: a grove of fruit trees on a steep slope, untouched bush on the hill beside it and orchard blocks on the valley floor, every point a laser return coloured by an aerial photograph. Drag to turn it."></canvas>
+            <div class="fv-tags" id="fv-tags" aria-hidden="true"></div>
+            <div class="fv-tip" id="fv-tip" role="status" hidden></div>
+            <p class="p-plate"><b>Hillside farm</b><span>Real laser survey · 100 ha</span></p>
+            <span class="lp__tag">Example data, outside Zambia</span>
+            <div class="viewer__tools">
+              <button class="icon-btn" data-zoom="in" aria-label="Zoom in">+</button>
+              <button class="icon-btn" data-zoom="out" aria-label="Zoom out">&minus;</button>
+              <button class="icon-btn icon-btn--wide only-touch" data-interact aria-pressed="false">Rotate</button>
+            </div>
+          </div>
+          <div class="p-card__foot">
+            <div class="p-season fv__bar">
+              <button class="hud__play" id="replay" type="button"><span class="hud__play-i" aria-hidden="true"></span><span class="hud__play-t">Replay the scan</span></button>
+              <output class="hud__stage" id="fv-points" aria-live="polite">Streaming laser returns</output>
+              <span class="fv__hint" data-touch-text="Tap a tree to measure it">Click a tree to measure it</span>
+            </div>
+            <dl class="stats">
+              <div><dt>Trees counted</dt><dd id="s-trees">—</dd></div>
+              <div><dt>Median tree height</dt><dd id="s-height">—</dd></div>
+              <div><dt>Height of the slope</dt><dd id="s-relief">—</dd></div>
+              <div><dt>Laser returns</dt><dd id="s-points">—</dd></div>
+            </dl>
+            <div class="layer-legend" id="layer-legend" data-layer="photo" aria-live="polite">
+              <span data-for="photo">Every point is a laser return, coloured from an aerial photograph</span>
+              <span data-for="height">0 m <i style="--g:linear-gradient(90deg,#2e1557,#294d9e,#19949a,#6bcc5c,#fbeb5c)"></i> 16 m tree height</span>
+              <span data-for="ndvi">Bare <i style="--g:linear-gradient(90deg,#8c5c38,#dbbd61,#94c24d,#2e8f38,#0a5724)"></i> Vigorous (near-infrared)</span>
+              <span data-for="flow">Where rain runs off, traced downhill over the measured ground</span>
+              <span data-for="earth">The ground under the trees and bush · 5 m contours</span>
+              <span data-for="under">Soil from the national soil survey for this land · groundwater from the nearest monitored well · the top metres are drawn larger so the thin soil shows</span>
+            </div>
+          </div>
         </div>
       </div>
-      <p class="hero__tag">Simulated farm and survey flight</p>
+    </section>
+
+    <!-- WHY IT MATTERS -->
+    <section class="section p-why p-why--photo" aria-labelledby="why-title">
+      <div class="wrap">
+        <div class="p-head"><div><p class="kicker">Why it matters</p><h2 id="why-title">What guesswork costs on commercial land</h2></div>
+          <p class="p-src">Figures from Monesha field and market research, Zambian commercial farming.</p></div>
+        <ul class="p-why__grid">
+          <li class="p-card"><strong>20–30%</strong><span>of fertiliser is wasted when it is spread evenly over soils that differ in fertility and pH.</span></li>
+          <li class="p-card"><strong class="is-water">K350k+</strong><span>is lost on a dry borehole drilled on guesswork instead of structural mapping.</span></li>
+          <li class="p-card"><strong class="is-ink">72 h</strong><span>is all it takes for an undetected blight or pest front to take a horticulture block.</span></li>
+        </ul>
+      </div>
     </section>
 
     <!-- SERVICES -->
-    <section class="section" id="services" aria-labelledby="services-title">
+    <section class="section section--alt" id="services" aria-labelledby="services-title">
       <div class="wrap">
-        <header class="section__head">
-          <p class="kicker">Services</p>
-          <h2 id="services-title">What we do</h2>
-        </header>
+        <div class="p-head"><div><p class="kicker">Services</p><h2 id="services-title">What we do on the ground and from the air</h2></div>
+          <p class="p-src">Every picture here comes from one real laser survey of a farm outside Zambia. Your own survey replaces it.</p></div>
         <ol class="shots">
           <li class="shot" id="svc-mapping">
-            <figure><img src="assets/renders/drone.webp" width="1200" height="800" loading="lazy" alt="Survey drone over a simulated farm"><figcaption>Simulated</figcaption></figure>
+            <figure><img src="assets/farm/svc-mapping.webp" width="1200" height="675" loading="lazy" alt="The surveyed farm in 3D: a grove on a steep slope, bush on the hill beside it, orchard blocks below"><figcaption>Survey data</figcaption></figure>
             <div class="shot__body">
               <h3>3D Land Mapping</h3><span class="shot__st">Available</span>
               <p>A drone flies planned lines and photographs the whole property. We turn the pictures into a 3D model with contours, slopes, drainage, boundaries and areas.</p>
             </div>
           </li>
           <li class="shot" id="svc-crop">
-            <figure><img src="assets/renders/vigour.webp" width="1200" height="800" loading="lazy" alt="Crop vigour map of a simulated farm"><figcaption>Simulated</figcaption></figure>
+            <figure><img src="assets/farm/svc-crop.webp" width="1200" height="675" loading="lazy" alt="Tree crowns coloured by vigour from the near-infrared band, with bare soil between them"><figcaption>Survey data</figcaption></figure>
             <div class="shot__body">
               <h3>Crop Monitoring</h3><span class="shot__st">Available</span>
               <p>Regular checks through the season show how each part of a field is growing, what has changed and where to look first.</p>
@@ -118,7 +173,7 @@
             </div>
           </li>
           <li class="shot" id="svc-water">
-            <figure><img src="assets/renders/aquifer.webp" width="1200" height="800" loading="lazy" alt="Simulated cut-away of ground and groundwater"><figcaption>Simulated</figcaption></figure>
+            <figure><img src="assets/farm/svc-water.webp" width="1200" height="675" loading="lazy" alt="The farm cut away: thin soil on weathered granite, solid rock below and the groundwater level"><figcaption>Survey data</figcaption></figure>
             <div class="shot__body">
               <h3>Groundwater Survey &amp; Mapping</h3><span class="shot__st">Available</span>
               <p>Where the water is likely to be and how deep: drilling targets, wet and dry season levels, dams and catchments.</p>
@@ -126,7 +181,7 @@
             </div>
           </li>
           <li class="shot" id="svc-design">
-            <figure><img src="assets/renders/eng.webp" width="1200" height="800" loading="lazy" alt="Simulated centre pivot and irrigation layout"><figcaption>Simulated</figcaption></figure>
+            <figure><img src="assets/farm/svc-design.webp" width="1200" height="675" loading="lazy" alt="The bare ground of the farm with 5 m contour lines, measured under the trees"><figcaption>Survey data</figcaption></figure>
             <div class="shot__body">
               <h3>Farm Design &amp; Engineering</h3><span class="shot__st">Available</span>
               <p>Fields, roads, drainage and the complete irrigation set-up, from borehole and pump to pivot, drip or sprinkler, designed on your real terrain.</p>
@@ -134,14 +189,14 @@
             </div>
           </li>
           <li class="shot" id="svc-spray">
-            <figure><img src="assets/renders/spray.webp" width="1200" height="800" loading="lazy" alt="Simulated drone spraying a crop"><figcaption>Simulated</figcaption></figure>
+            <figure><img src="assets/farm/svc-spray.webp" width="1200" height="675" loading="lazy" alt="Close view of the grove, every tree crown coloured by its measured height"><figcaption>Survey data</figcaption></figure>
             <div class="shot__body">
               <h3>Precision Spraying</h3><span class="shot__st is-soon">Coming soon</span>
               <p>Treatment only on the patches that need it, with less chemical and no wheel damage to the crop.</p>
             </div>
           </li>
           <li class="shot" id="svc-watch">
-            <figure><img src="assets/renders/sky.webp" width="1200" height="800" loading="lazy" alt="Simulated satellite view of a farm"><figcaption>Simulated</figcaption></figure>
+            <figure><img src="assets/farm/svc-watch.webp" width="1200" height="675" loading="lazy" alt="The farm from directly above: the grove, the bush hill and the farmyard"><figcaption>Survey data</figcaption></figure>
             <div class="shot__body">
               <h3>Watch</h3><span class="shot__st">Available</span>
               <p>Satellite checks, scheduled flights and field visits, with alerts for flood, fire, pests, disease, wind and change.</p>
@@ -149,77 +204,81 @@
             </div>
           </li>
         </ol>
-        <h3 class="why__h">Why it matters</h3>
-        <ul class="facts">
-          <li><strong>20–30%</strong><span>of fertiliser is wasted when it is spread evenly over soils that differ in fertility and pH.</span></li>
-          <li><strong>K350k+</strong><span>is lost on a dry borehole drilled on guesswork instead of structural mapping.</span></li>
-          <li><strong>72 h</strong><span>is all it takes for an undetected blight or pest front to take a horticulture block.</span></li>
-        </ul>
-        <p class="facts__src">Figures from Monesha field and market research, Zambian commercial farming.</p>
       </div>
     </section>
 
-    <!-- METHOD: one twin, scrolled through four chapters -->
-    <section class="section story" id="method" aria-labelledby="method-title">
+    <!-- METHOD: four tabs drive one live twin -->
+    <section class="section" id="method" aria-labelledby="method-title">
       <div class="wrap">
-        <header class="section__head">
-          <p class="kicker">Method</p>
-          <h2 id="method-title">From untouched land to a running operation, <em>in four moves</em>.</h2>
-          <p>Scroll through the same land as it is photographed, modelled, designed and watched.</p>
-        </header>
-      </div>
-      <div class="wrap story__body">
-        <div class="story__stage">
-          <div class="story__frame is-loading" data-label="Building the twin">
-            <img class="story__still is-active" data-still="0" src="assets/renders/story-1.webp" alt="" loading="lazy">
-            <img class="story__still" data-still="1" src="assets/renders/story-2.webp" alt="" loading="lazy">
-            <img class="story__still" data-still="2" src="assets/renders/story-3.webp" alt="" loading="lazy">
-            <img class="story__still" data-still="3" src="assets/renders/story-4.webp" alt="" loading="lazy">
-            <button class="load3d" type="button" data-load3d>Load 3D view</button>
-            <canvas id="story-canvas" role="img" aria-label="The same farm in 3D, changing with each step of the method: surveyed, modelled for water, engineered, then watched from above."></canvas>
+        <div class="p-head"><div><p class="kicker">Method</p><h2 id="method-title">From untouched land to a running operation, <em>in four moves</em>.</h2></div>
+          <p class="p-src">Pick a step to see it live on a real survey. Drag to turn the farm.</p></div>
+        <div class="p-method">
+          <div class="p-card p-method__stage">
+            <div class="story__frame m-frame">
+            <canvas id="story-farm" class="m-live" role="img" aria-label="The surveyed farm in 3D, showing the step you pick: the drone flying the survey, the ground underneath, a drip line laid on the slope, and alerts on the farm. Drag to turn it."></canvas>
+            <div class="fv-tags m-tags-3d" id="story-tags" aria-hidden="true"></div>
+            <div class="sky__pins m-pins" id="story-pins" aria-hidden="true"></div>
+            <figure class="story__still m-shot is-active" data-still="0">
+              <img class="m-img" src="assets/farm/method-survey.webp" width="1600" height="1100" alt="Laser survey of a hillside grove, each tree coloured by its measured height" loading="lazy">
+              <figcaption class="m-note">The drone flies its lines; every point is a laser return, coloured by height</figcaption>
+            </figure>
+            <figure class="story__still m-shot" data-still="1">
+              <img class="m-img" src="assets/farm/method-model.webp" width="1600" height="1100" alt="Cut-away of the farm: thin soil on weathered granite, solid rock below, and the groundwater level" loading="lazy">
+              <figcaption class="m-note">The cut moves across the farm: 25 cm of soil on weathered granite, water 100 m down</figcaption>
+            </figure>
+            <figure class="story__still m-shot" data-still="2">
+              <img class="m-img" src="assets/farm/method-engineer.webp" width="1600" height="1100" alt="Close view of orchard blocks on the valley floor, every tree a cluster of laser returns" loading="lazy">
+              <figcaption class="m-note">A drip line on the measured slope · click two points on the ground to lay your own</figcaption>
+            </figure>
+            <figure class="story__still m-shot" data-still="3">
+              <img class="m-img" src="assets/farm/method-watch.webp" width="1600" height="1100" alt="The grove and the bush hill coloured by vegetation vigour from near-infrared imagery" loading="lazy">
+              <figcaption class="m-note">Vigour of every tree from the near-infrared band, with example alerts where they happen</figcaption>
+            </figure>
+            <span class="lp__tag">Example data, outside Zambia</span>
             <div class="story__hud" aria-hidden="true">
               <span class="story__cap" id="story-cap">01 · Survey</span>
               <ol class="story__dots"><li class="is-on"></li><li></li><li></li><li></li></ol>
             </div>
           </div>
-        </div>
-        <ol class="story__steps">
-          <li class="story__step is-on" data-step="0">
+          </div>
+        <ol class="story__steps story__steps--tabs" aria-label="The four steps">
+          <li class="story__step is-on" data-step="0" tabindex="0" role="button" aria-pressed="true">
             <span class="step__n mono">01</span>
             <h3>Survey</h3>
-            <p>A drone flies planned lines and takes overlapping pictures of every part of the land. The frames left on the ground are photographs being taken. Soil samples and a groundwater survey add what a picture cannot see.</p>
+            <p>A drone flies planned lines and takes overlapping pictures of every part of the land. Soil samples and a groundwater survey add what a picture cannot see. Here, watch it fly: each point that appears is a laser return.</p>
             <p class="step__out">Output: site baseline &amp; soil map</p>
             <a class="link-arrow" href="#svc-mapping">3D Land Mapping</a>
           </li>
-          <li class="story__step" data-step="1">
+          <li class="story__step" data-step="1" tabindex="0" role="button" aria-pressed="false">
             <span class="step__n mono">02</span>
             <h3>Model</h3>
-            <p>A 3D digital twin of surface and subsurface: topography, drainage, groundwater, and a ranked recommendation of what the land should grow given soil, climate and your goals. Here the twin strips away the canopy to the bare ground, shows where water gathers, and marks where boreholes should go.</p>
+            <p>A 3D digital twin of surface and subsurface: topography, drainage, groundwater, and a ranked recommendation of what the land should grow given soil, climate and your goals. Here the cut moves across the farm: a thin soil on weathered granite, and water 100 m down in the rock.</p>
             <p class="step__out">Output: digital twin &amp; crop plan</p>
             <a class="link-arrow" href="explore.html#water">Look underground</a>
           </li>
-          <li class="story__step" data-step="2">
+          <li class="story__step" data-step="2" tabindex="0" role="button" aria-pressed="false">
             <span class="step__n mono">03</span>
             <h3>Engineer</h3>
-            <p>The farm is designed on the surveyed ground: fields on the contour and the irrigation set-up drawn in full. Green is the borehole supply, blue the mainline to the pivots, orange the submain to the orchard.</p>
+            <p>The farm is designed on the surveyed ground: fields on the contour and the irrigation set-up drawn in full. Here a drip line is laid on the measured slope and its pressure read off; click two points on the ground to lay your own.</p>
             <p class="step__out">Output: master plan &amp; build drawings</p>
-            <a class="link-arrow" href="explore.html#engineering">See the pivot design</a>
+            <a class="link-arrow" href="explore.html#engineering">See the ground it is designed on</a>
           </li>
-          <li class="story__step" data-step="3">
+          <li class="story__step" data-step="3" tabindex="0" role="button" aria-pressed="false">
             <span class="step__n mono">04</span>
             <h3>Watch</h3>
-            <p>Continuous satellite monitoring for flood, fire, pests, disease, wind and change, on an online platform, with physical assessments every two to three weeks for commercial estates.</p>
+            <p>Continuous satellite monitoring for flood, fire, pests, disease, wind and change, on an online platform, with physical assessments every two to three weeks for commercial estates. Here, example alerts sit on the farm where they happen.</p>
             <p class="step__out">Output: alerts, prescriptions, field reports</p>
             <a class="link-arrow" href="explore.html#watch">See the alerts</a>
           </li>
         </ol>
+        </div>
       </div>
     </section>
 
     <!-- ABOUT -->
     <section class="section section--alt about" id="about" aria-labelledby="about-title">
       <div class="wrap about__grid">
-        <div class="about__mark"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path fill="currentColor" d="M24 11L24 11A25.115 25.115 0 0 1 37.474 14.92L10.526 14.92A25.115 25.115 0 0 1 24 11ZM8.29 16.52L39.71 16.52A25.115 25.115 0 0 1 43.623 20.44L30.258 20.44A7.2 7.2 0 0 0 17.742 20.44L4.377 20.44A25.115 25.115 0 0 1 8.29 16.52ZM3.199 22.04L17.072 22.04A7.2 7.2 0 0 0 17.072 25.96L3.199 25.96A25.115 25.115 0 0 1 2 24 A25.115 25.115 0 0 1 3.199 22.04ZM30.928 22.04L44.801 22.04A25.115 25.115 0 0 1 46 24 A25.115 25.115 0 0 1 44.801 25.96L30.928 25.96A7.2 7.2 0 0 0 30.928 22.04ZM4.377 27.56L17.742 27.56A7.2 7.2 0 0 0 30.258 27.56L43.623 27.56A25.115 25.115 0 0 1 39.71 31.48L8.29 31.48A25.115 25.115 0 0 1 4.377 27.56ZM10.526 33.08L37.474 33.08A25.115 25.115 0 0 1 24 37L24 37A25.115 25.115 0 0 1 10.526 33.08Z"/><circle cx="24" cy="24" r="4.4" class="brand__dot"/></svg></div>
+        <div class="about__mark"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><g fill="currentColor"><rect x="17" y="7.8" width="14" height="4.4" rx="2.2"/><rect x="8" y="14.8" width="32" height="4.4" rx="2.2"/><rect x="2" y="21.8" width="14.4" height="4.4" rx="2.2"/><rect x="31.6" y="21.8" width="14.4" height="4.4" rx="2.2"/><rect x="8" y="28.8" width="32" height="4.4" rx="2.2"/><rect x="17" y="35.8" width="14" height="4.4" rx="2.2"/></g><circle cx="24" cy="24" r="4.2" class="brand__dot"/></svg></div>
         <div class="about__text">
           <p class="kicker">About</p>
           <h2 id="about-title">A good decision, <em>before</em> the investment.</h2>
@@ -324,7 +383,7 @@
 
   <footer class="footer">
     <div class="wrap footer__inner">
-      <span class="brand"><svg class="brand__mark" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path fill="currentColor" d="M24 11L24 11A25.115 25.115 0 0 1 37.474 14.92L10.526 14.92A25.115 25.115 0 0 1 24 11ZM8.29 16.52L39.71 16.52A25.115 25.115 0 0 1 43.623 20.44L30.258 20.44A7.2 7.2 0 0 0 17.742 20.44L4.377 20.44A25.115 25.115 0 0 1 8.29 16.52ZM3.199 22.04L17.072 22.04A7.2 7.2 0 0 0 17.072 25.96L3.199 25.96A25.115 25.115 0 0 1 2 24 A25.115 25.115 0 0 1 3.199 22.04ZM30.928 22.04L44.801 22.04A25.115 25.115 0 0 1 46 24 A25.115 25.115 0 0 1 44.801 25.96L30.928 25.96A7.2 7.2 0 0 0 30.928 22.04ZM4.377 27.56L17.742 27.56A7.2 7.2 0 0 0 30.258 27.56L43.623 27.56A25.115 25.115 0 0 1 39.71 31.48L8.29 31.48A25.115 25.115 0 0 1 4.377 27.56ZM10.526 33.08L37.474 33.08A25.115 25.115 0 0 1 24 37L24 37A25.115 25.115 0 0 1 10.526 33.08Z"/><circle cx="24" cy="24" r="4.4" class="brand__dot"/></svg><span class="brand__word">monesha</span></span>
+      <span class="brand"><svg class="brand__mark" viewBox="0 0 48 48" fill="none" aria-hidden="true"><g fill="currentColor"><rect x="17" y="7.8" width="14" height="4.4" rx="2.2"/><rect x="8" y="14.8" width="32" height="4.4" rx="2.2"/><rect x="2" y="21.8" width="14.4" height="4.4" rx="2.2"/><rect x="31.6" y="21.8" width="14.4" height="4.4" rx="2.2"/><rect x="8" y="28.8" width="32" height="4.4" rx="2.2"/><rect x="17" y="35.8" width="14" height="4.4" rx="2.2"/></g><circle cx="24" cy="24" r="4.2" class="brand__dot"/></svg><span class="brand__word">monesha</span></span>
       <p class="mono">© <span id="year">2026</span> Monesha Precision Tech Ltd · Lusaka, Zambia</p>
       <ul class="social" data-social aria-label="Social media" hidden></ul>
       <nav class="footer__links" aria-label="Footer">
@@ -339,5 +398,6 @@
   </footer>
 
   <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/preview.js"></script>
 </body>
 </html>

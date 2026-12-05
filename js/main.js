@@ -218,10 +218,10 @@ export function parsePlace(t) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 3D scenes                                                            */
-/* Poster images show first. The live 3D loads after first paint, or    */
-/* only on request in low-data mode (Data Saver, slow networks, or the  */
-/* footer switch). The page works fully without WebGL.                  */
+/* 3D survey views                                                      */
+/* Still pictures show first. The live 3D loads when it nears the       */
+/* screen, or only on request in low-data mode (Data Saver, slow        */
+/* networks, or the footer switch). The page works fully without WebGL. */
 /* ------------------------------------------------------------------ */
 
 const LITE_KEY = 'monesha-lite';
@@ -241,7 +241,6 @@ function webglOK() {
 
 const html = document.documentElement;
 const liteSwitch = $('#lite-switch');
-let started = false;
 
 function setLite(on) {
   html.classList.toggle('lite', on);
@@ -268,112 +267,136 @@ if (!webglOK()) {
 }
 
 function startScenes() {
-  if (started) return;
-  started = true;
-  import('./scenes.js').then(buildScenes).catch((err) => {
-    console.error('3D scenes failed to load', err);
-    html.classList.add('no-webgl');
-  });
+  startSurveySections();
 }
 
-function buildScenes({ initHero, initSubsurface, initWatch, initEngineering, initStory, STAGES }) {
-  /* Hero twin */
-  const fmtHa = (v) => `${Math.round(v)} ha`;
-  const hero = initHero($('#hero-canvas'), {
-    onStats: (s) => {
-      if (!$('#s-ndvi')) return;
-      $('#s-ndvi').textContent = s.ndvi.toFixed(2);
-      $('#s-cover').textContent = `${Math.round(s.cover * 100)}%`;
-      $('#s-flood').textContent = fmtHa(s.floodHa);
-      $('#s-fire').textContent = fmtHa(s.fireHa);
+/* Real survey hero: lidar points over the bare earth */
+const farmCanvas = $('#farm-canvas');
+if (farmCanvas && webglOK()) {
+  const fmt = (n) => n.toLocaleString('en-GB');
+  import('./farm3d.js').then(({ initFarm }) => {
+    const farm = initFarm(farmCanvas, {
+      low: TOUCH || html.classList.contains('lite'),
+      drone: true,
+      labels: $('#fv-tags'),
+      tip: $('#fv-tip'),
+      onStats: (s, meta) => {
+        $('#s-trees').textContent = fmt(s.trees);
+        $('#s-height').textContent = `${s.height} m`;
+        if ($('#s-relief')) $('#s-relief').textContent = `${s.relief} m`;
+        if ($('#s-cover')) $('#s-cover').textContent = `${Math.round(s.cover * 100)}%`;
+        $('#s-points').textContent = `${(meta.allPoints / 1e6).toFixed(2)} M`;
+      },
+      onProgress: (f) => { $('#fv-points').textContent = f < 1 ? `Streaming laser returns · ${Math.round(f * 100)}%` : 'Survey loaded · drag to turn it'; },
+    });
+    bindLayerSeg((name) => farm.setLayer(name));
+    $$('[data-zoom]').forEach((b) => b.addEventListener('click', () => farm.zoom(b.dataset.zoom === 'in' ? 0.85 : 1.18)));
+    bindInteract($('[data-interact]'), farm);
+    $('#replay')?.addEventListener('click', () => farm.replay());
+  }).catch((err) => { console.error('Survey viewer failed', err); html.classList.add('no-webgl'); });
+}
+
+/* Explore: the real survey in each section, built when it comes near the screen */
+var surveyStarted; // var with no initial value: startScenes() runs before this line and sets it
+function startSurveySections() {
+  if (surveyStarted || !webglOK() || html.classList.contains('lite')) return;
+  const underC = $('#under-canvas'), groundC = $('#ground-canvas');
+  if (!underC && !groundC) return;
+  surveyStarted = true;
+  const near = (el, fn) => el && new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); fn(); } }, { rootMargin: '400px' }).observe(el);
+  const load = (fn) => import('./farm3d.js').then(fn).catch((err) => { console.error('Survey view failed', err); });
+  near(underC, () => load(({ initFarm }) => initUnder(initFarm, underC)));
+  near(groundC, () => load(({ initFarm }) => initGround(initFarm, groundC)));
+}
+function bindViewerTools(k, v) {
+  $$(`[data-zoom-for="${k}"]`).forEach((b) => b.addEventListener('click', () => v.zoom(b.dataset.dir === 'in' ? 0.85 : 1.18)));
+  bindInteract($(`[data-interact-for="${k}"]`), v);
+}
+const SOIL_NAMES = { COSL: 'coarse sandy loam', SL: 'sandy loam', SCL: 'sandy clay loam', 'ST-LS': 'stony loamy sand', 'STV-LS': 'very stony loamy sand' };
+const ROCK = ['WB', 'UWB', 'BR'];
+function initUnder(initFarm, canvas) {
+  const range = $('#cut');
+  let cutOn = true;
+  const v = initFarm(canvas, {
+    trees: false, layer: 'under', labels: $('#under-tags'),
+    onCut: (info) => {
+      if (!info) { $('#u-ground').textContent = 'Whole farm'; $('#u-ground-s').textContent = 'Turn the cut-away on to read along a line'; $('#u-soil').textContent = '—'; $('#u-soil-s').textContent = 'National soil survey for this land'; return; }
+      $('#u-ground').textContent = `${Math.round(info.zmin)}–${Math.round(info.zmax)} m`;
+      $('#u-ground-s').textContent = `Above sea level, ${Math.round(info.x_m)} m from the west edge · laser survey`;
+      if (!info.shares) return;
+      const groups = new Map();
+      info.units.forEach((u, k) => {
+        if (info.shares[k] < 0.02) return;
+        const soil = u.horizons.filter((h) => !ROCK.includes(h.texture)), base = soil.at(-1).bottom_cm;
+        const onRock = u.horizons.length > soil.length;
+        const key = `${SOIL_NAMES[soil[0].texture] || soil[0].texture.toLowerCase()} ${onRock ? 'on weathered granite' : `${base} cm deep`}`;
+        const g = groups.get(key) || { share: 0, lo: base, hi: base };
+        g.share += info.shares[k]; g.lo = Math.min(g.lo, base); g.hi = Math.max(g.hi, base); groups.set(key, g);
+      });
+      const list = [...groups.entries()].sort((a, b) => b[1].share - a[1].share);
+      const bases = list.flatMap(([, g]) => [g.lo, g.hi]);
+      const lo = Math.min(...bases), hi = Math.max(...bases);
+      $('#u-soil').textContent = lo === hi ? `${lo} cm` : `${lo}–${hi} cm`;
+      const tot = list.reduce((a, [, g]) => a + g.share, 0);
+      $('#u-soil-s').textContent = list.map(([k, g]) => `${k[0].toUpperCase() + k.slice(1)} (${Math.round((g.share / tot) * 100)}%)`).join(' · ') + ' · soil survey';
     },
   });
-  if ($('#play')) bindHeroControls(hero, STAGES);
-
-  /* Lazily build a view when it comes near the viewport */
-  const whenNear = (el, fn, margin = '400px') => el && new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); fn(); } }, { rootMargin: margin }).observe(el);
-
-  /* Method story: one twin, four chapters */
-  whenNear($('#story-canvas'), () => {
-    story = initStory($('#story-canvas'));
-    story.go(chapter);
+  v.setCut(+range.value);
+  range.addEventListener('input', () => { if (cutOn) v.setCut(+range.value); });
+  $$('[data-under]').forEach((b) => b.addEventListener('click', () => {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(on)); b.classList.toggle('is-on', on);
+    if (b.dataset.under === 'cut') { cutOn = on; range.disabled = !on; v.setCut(on ? +range.value : null); } else v.setWater(on);
+  }));
+  bindViewerTools('under', v);
+}
+function initGround(initFarm, canvas) {
+  const cue = $('#eng-cue'), cueText = cue?.textContent;
+  let start = null;
+  const show = (r) => {
+    if (!r || r.len < 5) return;
+    const up = r.drop < 0;
+    $('#e-len').textContent = `${Math.round(r.len)} m`;
+    $('#e-drop').textContent = `${Math.round(Math.abs(r.drop))} m`;
+    $('#e-bar').textContent = `${up ? '−' : '+'}${r.bar.toFixed(1)} bar`;
+    $('#e-bar').classList.toggle('bad', r.bar > 3);
+    $('#e-slope').textContent = `${Math.round(r.slope * 100)}%`;
+    $('#e-note').innerHTML = r.bar > 3
+      ? `<b>Too much for one line.</b> From the white end to the blue end the ground ${up ? 'rises' : 'falls'} ${Math.round(Math.abs(r.drop))} m, so the water ${up ? 'loses' : 'gains'} ${r.bar.toFixed(1)} bar. On a slope like this the design splits the land into pressure zones and runs the drip lines along the contour.`
+      : r.slope < 0.03
+        ? '<b>Close to the contour.</b> The pressure stays almost even along this line, which is how drip lines are laid on a slope.'
+        : `<b>Workable.</b> A ${r.bar.toFixed(1)} bar change along this line can be evened out with pressure-compensating drippers.`;
+  };
+  const v = initFarm(canvas, {
+    trees: false, layer: 'earth', rotate: false,
+    onReady: (api) => show(api.setLine([250, 750], [300, 330])),
+    onGroundClick: (pt) => {
+      if (!start) { start = [pt.mx, pt.my]; v.clearLine(); if (cue) { cue.textContent = 'Now click where the line ends'; cue.style.opacity = 1; } return; }
+      show(v.setLine(start, [pt.mx, pt.my])); start = null;
+      if (cue) cue.textContent = cueText;
+    },
   });
-
-  /* Subsurface block */
-  whenNear($('#aquifer-canvas'), () => {
-    const sub = initSubsurface($('#aquifer-canvas'), {
-      onReadout: (r) => {
-        $('#r-water').textContent = `${r.waterDepthM.toFixed(1)} m`;
-        $('#r-frac').textContent = `${r.fractureDepthM.toFixed(1)} m`;
-        $('#r-bdepth').textContent = `${Math.round(r.holeBDepthM)} m`;
-        const b = $('#r-b');
-        b.textContent = r.holeBWet ? 'Marginal' : 'Dry';
-        b.className = r.holeBWet ? '' : 'bad';
-      },
-    });
-    sub.setCutaway(true);
-    $('#strata-legend').innerHTML = sub.strata.map((s) => `<li><i class="sw" style="background:${s.color}"></i>${s.name}</li>`).join('');
-    let pending = 0;
-    $('#season').addEventListener('input', (ev) => {
-      cancelAnimationFrame(pending);
-      pending = requestAnimationFrame(() => sub.setSeason(+ev.target.value));
-    });
-    $('[data-cut]').addEventListener('click', (ev) => {
-      const on = ev.currentTarget.classList.toggle('is-on');
-      ev.currentTarget.setAttribute('aria-pressed', String(on));
-      sub.setCutaway(on);
-    });
-    $$('[data-show]').forEach((c) => c.addEventListener('click', () => {
-      const on = c.classList.toggle('is-on');
-      c.setAttribute('aria-pressed', String(on));
-      sub.toggle(c.dataset.show, on);
-    }));
-    $$('[data-zoom2]').forEach((b) => b.addEventListener('click', () => sub.zoom(b.dataset.zoom2 === 'in' ? 0.85 : 1.18)));
-    bindInteract($('[data-interact2]'), sub);
-  }, '300px');
-
-  /* Watch: same farm from orbit, pins linked to the alert feed */
-  whenNear($('#watch-canvas'), () => {
-    const sky = initWatch($('#watch-canvas'));
-    $('#sky-pins').innerHTML = sky.alerts.map((a) => `<span class="pin${a.u > 0.72 ? ' pin--left' : ''}" data-k="${a.k}" style="left:${(a.u * 100).toFixed(2)}%;top:${(a.v * 100).toFixed(2)}%"><i></i><b><span>${a.label}</span></b></span>`).join('');
-    $$('.pin').forEach((el) => {
-      el.addEventListener('mouseenter', () => hot(el.dataset.k, true));
-      el.addEventListener('mouseleave', () => hot(el.dataset.k, false));
-    });
-    $$('[data-sky]').forEach((c) => c.addEventListener('click', () => {
-      $$('[data-sky]').forEach((x) => { x.classList.toggle('is-on', x === c); x.setAttribute('aria-pressed', String(x === c)); });
-      sky.setLayer(c.dataset.sky);
-    }));
-  });
-
-  /* Engineering: pivot on the real terrain */
-  whenNear($('#eng-canvas'), () => {
-    const eng = initEngineering($('#eng-canvas'), {
-      onReadout: (r) => {
-        $('#e-span').textContent = `${Math.round(r.radiusM)} m · ${r.areaHa.toFixed(1)} ha`;
-        $('#e-range').textContent = `${r.rangeM.toFixed(1)} m`;
-        $('#e-bar').textContent = `${r.pressureBar.toFixed(2)} bar`;
-        $('#e-grade').textContent = `${r.maxGrade.toFixed(1)}%`;
-      },
-    });
-    $$('[data-relief]').forEach((c) => c.addEventListener('click', () => {
-      $$('[data-relief]').forEach((x) => { x.classList.toggle('is-on', x === c); x.setAttribute('aria-pressed', String(x === c)); });
-      const on = c.dataset.relief === 'on';
-      eng.setRelief(on);
-      $('#relief-legend').hidden = !on;
-    }));
-    $('[data-irrigation]').addEventListener('click', (ev) => {
-      const on = ev.currentTarget.classList.toggle('is-on');
-      ev.currentTarget.setAttribute('aria-pressed', String(on));
-      eng.setIrrigation(on);
-      $('#irr-legend').hidden = !on;
-    });
-    $$('[data-zoom3]').forEach((b) => b.addEventListener('click', () => eng.zoom(b.dataset.zoom3 === 'in' ? 0.85 : 1.18)));
-    bindInteract($('[data-interact3]'), eng);
-  });
+  $$('[data-ground]').forEach((b) => b.addEventListener('click', () => {
+    $$('[data-ground]').forEach((x) => { const on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', String(on)); });
+    const k = b.dataset.ground;
+    v.setLayer(k === 'photo' ? 'photo' : 'earth'); v.setSlope(k === 'slope');
+    $('#slope-legend').hidden = k !== 'slope';
+  }));
+  bindViewerTools('ground', v);
 }
 
-/* Alert feed <-> map markers (feed works on its own; markers appear with the live map) */
+/* Explore: switch the view of the farm from above */
+const topBox = $('.ex-top');
+if (topBox) {
+  const show = (k) => {
+    $$('[data-top-img]', topBox).forEach((img) => img.classList.toggle('is-on', img.dataset.topImg === k));
+    $$('[data-top-btn]').forEach((b) => { const on = b.dataset.topBtn === k; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); });
+  };
+  $$('[data-top-btn]').forEach((b) => b.addEventListener('click', () => show(b.dataset.topBtn)));
+  show('photo');
+}
+
+/* Alert feed <-> map markers */
 function hot(k, on) {
   $$(`.pin[data-k="${k}"], .feed li[data-k="${k}"]`).forEach((el) => el.classList.toggle('is-hot', on));
 }
@@ -401,7 +424,52 @@ function setChapter(i) {
 const storyIO = new IntersectionObserver((entries) => entries.forEach((e) => {
   if (e.isIntersecting) setChapter(+e.target.dataset.step);
 }), { rootMargin: window.matchMedia('(max-width: 860px)').matches ? '-68% 0px -30% 0px' : '-48% 0px -48% 0px' }); // phones: the twin covers the top of the screen
-storySteps.forEach((li) => storyIO.observe(li));
+if ($('.story__steps--tabs')) {
+  // Tab layout: steps are buttons that drive the twin
+  storySteps.forEach((li) => {
+    const pick = () => { setChapter(+li.dataset.step); storySteps.forEach((x) => x.setAttribute('aria-pressed', String(x === li))); };
+    li.addEventListener('click', (e) => { if (!e.target.closest('a')) pick(); });
+    li.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === li) { e.preventDefault(); pick(); } });
+  });
+} else {
+  storySteps.forEach((li) => storyIO.observe(li));
+}
+
+/* Method: one live survey view; each step shows its part of the work on the same farm */
+const storyCanvas = $('#story-farm');
+const ALERT_PINS = [
+  { k: 'flood', label: 'Flood', mx: 620, my: 120 }, { k: 'pest', label: 'Pest', mx: 240, my: 700 },
+  { k: 'fire', label: 'Fire', mx: 800, my: 580 }, { k: 'disease', label: 'Disease', mx: 500, my: 340 },
+  { k: 'wind', label: 'Wind', mx: 700, my: 900 }, { k: 'change', label: 'Change', mx: 930, my: 400 },
+];
+if (storyCanvas && webglOK() && !html.classList.contains('lite')) {
+  new IntersectionObserver(([e], o) => {
+    if (!e.isIntersecting) return;
+    o.disconnect();
+    import('./farm3d.js').then(({ initFarm }) => {
+      let step = chapter, start = null;
+      const engNote = $('.story__still[data-still="2"] .m-note'), engText = engNote?.textContent;
+      const noteLine = (r) => { if (engNote && r && r.len > 5) engNote.textContent = `Drip line ${Math.round(r.len)} m · ground ${r.drop < 0 ? 'rises' : 'falls'} ${Math.round(Math.abs(r.drop))} m · water ${r.drop < 0 ? 'loses' : 'gains'} ${r.bar.toFixed(1)} bar · click two points to try another`; };
+      const v = initFarm(storyCanvas, {
+        low: true, drone: true, layer: 'height', labels: $('#story-tags'), pins: $('#story-pins'),
+        onReady: () => { storyCanvas.closest('.m-frame').classList.add('is-live'); go(step); },
+        onGroundClick: (pt) => {
+          if (step !== 2) return;
+          if (!start) { start = [pt.mx, pt.my]; v.clearLine(); if (engNote) engNote.textContent = 'Now click where the line ends'; } else { noteLine(v.setLine(start, [pt.mx, pt.my])); start = null; }
+        },
+      });
+      const go = (i) => {
+        step = i; start = null;
+        v.setPins(null); v.clearLine();
+        if (i === 0) { v.sweepCut(false); v.setLayer('height'); v.replay(); }
+        if (i === 1) { v.setLayer('under'); v.sweepCut(true); }
+        if (i === 2) { v.sweepCut(false); v.setLayer('earth'); if (engNote) engNote.textContent = engText; noteLine(v.setLine([250, 750], [300, 330])); }
+        if (i === 3) { v.sweepCut(false); v.setLayer('ndvi'); v.setPins(ALERT_PINS); }
+      };
+      story = { go };
+    }).catch((err) => console.error('Method view failed', err));
+  }, { rootMargin: '300px' }).observe(storyCanvas);
+}
 
 /* Phones: quick-contact bar after the hero, hidden while the contact form is on screen */
 const bar = $('#actionbar');
@@ -411,15 +479,6 @@ if (bar) {
   new IntersectionObserver(([e]) => { pastHero = !e.isIntersecting; sync(); }).observe($('.hero'));
   new IntersectionObserver(([e]) => { atContact = e.isIntersecting; sync(); }, { threshold: 0.05 }).observe($('#contact') || $('.footer'));
 }
-
-/* Hero: "Explore the twin" reveals the full controls */
-const moreBtn = $('.hud__more-btn'), more = $('#hud-more');
-moreBtn?.addEventListener('click', () => {
-  const open = moreBtn.getAttribute('aria-expanded') !== 'true';
-  moreBtn.setAttribute('aria-expanded', String(open));
-  more.hidden = !open;
-  if (open) $$('input[type="range"]', more).forEach(paintRange);
-});
 
 function bindInteract(btn, viewer) {
   if (!btn) return;
@@ -431,51 +490,20 @@ function bindInteract(btn, viewer) {
   });
 }
 
-function bindHeroControls(hero, STAGES) {
+function bindLayerSeg(onPick) {
   const layerBtns = $$('.seg [data-layer]');
   const legend = $('#layer-legend');
-  const selectLayer = (b) => {
+  const pick = (b) => {
     layerBtns.forEach((x) => { x.setAttribute('aria-checked', String(x === b)); x.tabIndex = x === b ? 0 : -1; });
-    hero.setLayer(b.dataset.layer);
-    legend.dataset.layer = b.dataset.layer;
+    onPick(b.dataset.layer);
+    if (legend) legend.dataset.layer = b.dataset.layer;
   };
-  layerBtns.forEach((b) => b.addEventListener('click', () => selectLayer(b)));
-  $('.seg').addEventListener('keydown', (e) => {
+  layerBtns.forEach((b) => b.addEventListener('click', () => pick(b)));
+  $('.seg')?.addEventListener('keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     e.preventDefault();
     const i = layerBtns.findIndex((b) => b.getAttribute('aria-checked') === 'true');
     const n = layerBtns[(i + (e.key === 'ArrowRight' ? 1 : layerBtns.length - 1)) % layerBtns.length];
     n.click(); n.focus();
   });
-
-  // Season: the slider, and "Play the season" which steps through it
-  const stage = $('#stage'), play = $('#play'), label = $('#stage-label');
-  const showStage = (s) => {
-    stage.value = s;
-    paintRange(stage);
-    label.textContent = STAGES[s].label;
-    stage.setAttribute('aria-valuetext', STAGES[s].label);
-    hero.setStage(s);
-  };
-  let timer = 0;
-  const stop = () => {
-    clearInterval(timer); timer = 0;
-    play.setAttribute('aria-pressed', 'false');
-    play.querySelector('.hud__play-t').textContent = 'Play the season';
-  };
-  play.addEventListener('click', () => {
-    if (timer) return stop();
-    play.setAttribute('aria-pressed', 'true');
-    play.querySelector('.hud__play-t').textContent = 'Pause';
-    if (+stage.value >= STAGES.length - 1) showStage(0);
-    timer = setInterval(() => {
-      const next = +stage.value + 1;
-      if (next >= STAGES.length) return stop();
-      showStage(next);
-    }, 2200);
-  });
-  stage.addEventListener('input', () => { stop(); showStage(+stage.value); });
-
-  $$('[data-zoom]').forEach((b) => b.addEventListener('click', () => hero.zoom(b.dataset.zoom === 'in' ? 0.85 : 1.18)));
-  bindInteract($('[data-interact]'), hero);
 }

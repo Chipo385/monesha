@@ -1,0 +1,25 @@
+{
+ "name": "Hillside avocado grove",
+ "size": 1000,
+ "zlo": 300.009374570129,
+ "zhi": 578.094386839391,
+ "ground": 501,
+ "points": 700000,
+ "allPoints": 10388890,
+ "density": 10.4,
+ "relief": 249.2,
+ "exag": 1.0,
+ "contour": 5,
+ "lidarYear": 2015,
+ "stats": {
+  "ha": 100.0,
+  "trees": 4605,
+  "cover": 0.631,
+  "height": 9.9,
+  "tallest": 21.1,
+  "ndvi": 0.37,
+  "relief": 249,
+  "slope": 21.1,
+  "steep": 36.9
+ }
+}

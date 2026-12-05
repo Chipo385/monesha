@@ -33,32 +33,29 @@ Both forms validate fields inline and carry a hidden spam trap (`_gotcha`).
 
 ```
 index.html            home page markup and copy
-explore.html          working demos: twin controls, groundwater, crop fit, irrigation, watch, outcome
+explore.html          the survey up close: 3D viewer, groundwater cut-away, crop fit, drip-line design, watch, under the canopy
 careers.html          careers page: values, roles, hiring process, application form
 platform.html         Watch platform demo: KPIs, farm map, alerts, vigour chart, fields, visits
 404.html              not-found page (paths assume the site lives at /monesha/)
 css/styles.css        design tokens (dark + light "survey sheet" theme) and site styles
+css/preview.css       home and Explore layout, survey viewer, method and service cards
 css/platform.css      platform demo styles
 js/config.js          contact email, WhatsApp number, form endpoint
 js/common.js          shared: nav (active section, mobile menu), reveal, contact links, forms
-js/main.js            home page: twin controls, sliders, crop fit, alerts, before/after
+js/main.js            home and Explore: survey views, method steps, crop fit, alerts, before/after, contact
+js/farm3d.js          Three.js survey viewer: laser points, bare earth, views, underground, drone, tools
 js/careers.js         careers page: role filter, apply buttons
 js/platform.js        platform demo: simulated season data, chart, tables, map
-js/scenes.js          Three.js: shared farm model + hero twin, method story (one twin,
-                      four camera stops), groundwater block,
-                      satellite (Watch) view, pivot engineering view, outcome renders
-js/drone.js           generic drone, survey flight with photo frames, irrigation layout
+js/preview.js         service card hover
 js/assistant.js       site assistant: fixed answers in the browser, no AI service or cost
-js/detail.js          trees, farmyard equipment, lighting, and the low-power quality tier
-js/terrain.js         procedural landscape: noise, river carving, erosion, drainage, parcels
 js/suitability.js     illustrative crop scoring model
-assets/logo.svg       favicon (flight-lines eye on a dark tile)
+assets/farm/          survey data for the viewer, and stills of it for cards and fallbacks
+assets/logo.svg       favicon (rounded flight-lines eye on a dark tile)
 assets/icons/         PNG app icons (generated)
 assets/og.jpg         social preview card, 1200×630 (generated)
-assets/renders/       WebP stills of each 3D view, story chapter and before/after (generated)
 assets/logo/          logo files and concepts (open index.html to compare)
 site.webmanifest, robots.txt, sitemap.xml
-tools/                og.html, icon.html, render.html and build-assets.sh, which renders them
+tools/                og.html, icon.html and build-assets.sh; tools/farm/ builds the survey data (this drive only, ignored by git)
 docs/BRIEF.md         brand, content and confidentiality rules (this drive only, ignored by git)
 docs/BUSINESS.md      business plan (internal: on this drive only, ignored by git)
 reference/            old Stitch export and AI renders (local only, not in git)
@@ -69,19 +66,19 @@ Fonts come from Google Fonts.
 
 ## Performance
 
-The 3D views build only when they come near the screen and stop rendering when scrolled
-away. Phones, small screens and machines with ≤4 cores or ≤4 GB memory get a lighter tier
-(`LOW` in `js/detail.js`): pixel ratio capped at 1.5, low-poly tree crowns, half the
-scattered woodland with wider crowns, and smaller outcome renders — about a quarter of
-the desktop triangle count. Every view also lowers its resolution on its own if frames
-stay slow.
+All 3D views show one real survey (`assets/farm/`, about 7 MB in all, 4.9 MB of it the laser
+points at 7 bytes each). Point colour and vigour are read from the aerial image on the GPU, so
+the point file carries only position and height. The points download once per page, start
+straight away, stream in, and are shared by every view on the page. Phones use the first 300k
+points (the file is shuffled, so any prefix is an even sample). Views build only when they near
+the screen, stop rendering when scrolled away, and cap the pixel ratio at 1.5 (1.25 on phones).
 
 ## Low-data mode
 
-Poster stills (`assets/renders/`) show instantly in every 3D view. The live 3D (about 1 MB)
-loads after first paint, unless the visitor has Data Saver on, is on a 2G connection,
-or has switched on "Low-data mode" in the footer. Then the stills stay and each view has a
-"Load 3D" button. The before/after comparison always uses the stills.
+Stills of each view (`assets/farm/*.webp`) show first. The live 3D loads when it nears the
+screen, unless the visitor has Data Saver on, is on a 2G connection, or has switched on
+"Low-data mode" in the footer; then the stills stay and each section view has a "Load 3D
+view" button.
 
 ## Design system notes
 
@@ -95,9 +92,9 @@ or has switched on "Low-data mode" in the footer. Then the stills stay and each 
   print, never for encoding data. **Light theme**: add `data-theme="sheet"` (used for the
   report sample and the platform's Light switch).
 
-## Regenerating the preview image, icons and posters
+## Regenerating the preview image and icons
 
-After changing the logo or any 3D scene, with the local server running:
+After changing the logo, with the local server running (survey data and stills: `tools/farm/README.md`):
 
 ```bash
 ./tools/build-assets.sh
@@ -113,10 +110,8 @@ replace that address, set `<base href="/">` in `404.html`, and add a `CNAME` fil
 
 - `js/config.js`: email is set (temporary Gmail, to be replaced by a business address; also update it in the structured data in `index.html`). Still to add: `whatsapp`, `social`, `formEndpoint`.
 - Team photos and credentials for the About section (real people build trust when there are no testimonials yet).
-- Real photographs for the service cards: replace the matching file in `assets/renders/` and remove that card's "Simulated" caption.
-- **Imagery**: every farm visual is rendered live from one simulated farm, so the site is
-  consistent and has no stock photos. Once real projects exist, add real survey outputs
-  (with client permission) alongside the simulations.
+- **Imagery**: every farm visual comes from one real laser survey of a farm outside Zambia,
+  labelled as example data. Replace it with the first own drone survey through `tools/farm/`.
 - **Problem-strip figures** come from the business plan's market research. Keep the
   sources on file.
 - Analytics, if wanted (a privacy-friendly one such as Plausible needs no cookie banner).

@@ -31,16 +31,16 @@
 </head>
 <body class="app">
   <a class="skip" href="#main">Skip to content</a>
-  <aside class="demo-banner" aria-label="Demo notice">Demo of the Watch platform · simulated farm and data · <a href="index.html#contact">Book a site survey</a></aside>
+  <aside class="demo-banner" aria-label="Demo notice">Demo of the Watch platform · real survey map, simulated readings · <a href="index.html#contact">Book a site survey</a></aside>
 
   <header class="app__top">
     <a class="brand" href="index.html" aria-label="Monesha Precision Tech home">
-      <svg class="brand__mark" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path fill="currentColor" d="M24 11L24 11A25.115 25.115 0 0 1 37.474 14.92L10.526 14.92A25.115 25.115 0 0 1 24 11ZM8.29 16.52L39.71 16.52A25.115 25.115 0 0 1 43.623 20.44L30.258 20.44A7.2 7.2 0 0 0 17.742 20.44L4.377 20.44A25.115 25.115 0 0 1 8.29 16.52ZM3.199 22.04L17.072 22.04A7.2 7.2 0 0 0 17.072 25.96L3.199 25.96A25.115 25.115 0 0 1 2 24 A25.115 25.115 0 0 1 3.199 22.04ZM30.928 22.04L44.801 22.04A25.115 25.115 0 0 1 46 24 A25.115 25.115 0 0 1 44.801 25.96L30.928 25.96A7.2 7.2 0 0 0 30.928 22.04ZM4.377 27.56L17.742 27.56A7.2 7.2 0 0 0 30.258 27.56L43.623 27.56A25.115 25.115 0 0 1 39.71 31.48L8.29 31.48A25.115 25.115 0 0 1 4.377 27.56ZM10.526 33.08L37.474 33.08A25.115 25.115 0 0 1 24 37L24 37A25.115 25.115 0 0 1 10.526 33.08Z"/><circle cx="24" cy="24" r="4.4" class="brand__dot"/></svg>
+      <svg class="brand__mark" viewBox="0 0 48 48" fill="none" aria-hidden="true"><g fill="currentColor"><rect x="17" y="7.8" width="14" height="4.4" rx="2.2"/><rect x="8" y="14.8" width="32" height="4.4" rx="2.2"/><rect x="2" y="21.8" width="14.4" height="4.4" rx="2.2"/><rect x="31.6" y="21.8" width="14.4" height="4.4" rx="2.2"/><rect x="8" y="28.8" width="32" height="4.4" rx="2.2"/><rect x="17" y="35.8" width="14" height="4.4" rx="2.2"/></g><circle cx="24" cy="24" r="4.2" class="brand__dot"/></svg>
       <span class="brand__word">monesha<small>Watch</small></span>
     </a>
     <div class="app__farm">
-      <h1 class="app__farm-name">Example Farm</h1>
-      <span class="app__farm-meta">Central Province · 576 ha · <span id="season-day"></span></span>
+      <h1 class="app__farm-name">Example farm</h1>
+      <span class="app__farm-meta">Survey data outside Zambia · 100 ha · <span id="season-day"></span></span>
     </div>
     <button class="theme-btn" id="theme-btn" type="button" aria-pressed="false" title="Switch between dark and light">Light</button>
   </header>
@@ -84,12 +84,15 @@
           <div class="chips" role="group" aria-label="Map layer">
             <button class="chip is-on" data-sky="terrain" aria-pressed="true">True colour</button>
             <button class="chip" data-sky="ndvi" aria-pressed="false">Crop vigour</button>
-            <button class="chip" data-sky="water" aria-pressed="false">Soil moisture</button>
+            <button class="chip" data-sky="water" aria-pressed="false">Water flow</button>
           </div>
         </header>
         <div class="sky is-loading" id="sky" data-label="Loading the farm map">
-          <img class="poster" src="assets/renders/sky.webp" alt="">
-          <canvas id="watch-canvas" role="img" aria-label="The farm from above with alert markers."></canvas>
+          <div class="map-imgs" role="img" aria-label="The farm from directly above, from its laser survey and aerial photograph, with alert markers.">
+            <img data-map="terrain" class="is-on" src="assets/farm/map-photo.webp" width="1100" height="1100" alt="">
+            <img data-map="ndvi" src="assets/farm/map-ndvi.webp" width="1100" height="1100" alt="" loading="lazy">
+            <img data-map="water" src="assets/farm/map-flow.webp" width="1100" height="1100" alt="" loading="lazy">
+          </div>
           <div class="sky__pins" id="sky-pins" aria-hidden="true"></div>
         </div>
         <ul class="legend legend--flat map-legend" id="map-legend" aria-live="polite"></ul>
@@ -138,7 +141,7 @@
         <ul class="reports" id="report-list"></ul>
       </section>
     </div>
-    <p class="app__foot">This is a demonstration with simulated data. Your farm’s platform shows your own land, surveys and alerts. <a class="link-arrow" href="index.html#contact">Talk to us</a></p>
+    <p class="app__foot">This is a demonstration. The map is real survey data of a farm outside Zambia; the fields, alerts and readings are simulated. Your farm’s platform shows your own land, surveys and alerts. <a class="link-arrow" href="index.html#contact">Talk to us</a></p>
   </main>
 
   <div class="tip" id="tip" role="status" hidden></div>
