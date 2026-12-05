@@ -120,6 +120,51 @@ $('[data-back]', form).addEventListener('click', () => goStep(1));
 
 const lat = $('[name="lat"]', form), lng = $('[name="lng"]', form), pinVal = $('#pin-val');
 let map = null, marker = null;
+// Boundary: tap each corner; the area is worked out on the curved earth
+const bInput = $('[name="boundary"]', form), haInput = $('[name="hectares"]', form);
+const drawBtn = $('[data-draw]', form), undoBtn = $('[data-draw-undo]', form), clearBtn = $('[data-draw-clear]', form), areaOut = $('#pin-area');
+let drawing = false, corners = [], shape = null;
+const ringHa = (pts) => {
+  if (pts.length < 3) return 0;
+  const R = 6378137, rad = Math.PI / 180;
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [la1, ln1] = pts[i], [la2, ln2] = pts[(i + 1) % pts.length];
+    a += (ln2 - ln1) * rad * (2 + Math.sin(la1 * rad) + Math.sin(la2 * rad));
+  }
+  return Math.abs(a * R * R / 2) / 1e4;
+};
+function drawShape() {
+  const L = window.L;
+  if (!map || !L) return;
+  shape?.remove();
+  shape = corners.length > 1 ? (corners.length > 2 ? L.polygon(corners, { color: '#c6f36b', weight: 2, fillOpacity: 0.18 }) : L.polyline(corners, { color: '#c6f36b', weight: 2 })).addTo(map) : null;
+  const ha = ringHa(corners), huge = ha > 100000;
+  const haText = ha < 10 ? ha.toFixed(1) : Math.round(ha).toLocaleString('en-GB');
+  areaOut.textContent = corners.length > 2
+    ? (huge ? `About ${haText} ha: far bigger than a farm. Zoom in close and draw again.` : `About ${haText} ha · ${corners.length} corners`)
+    : corners.length ? `${corners.length} corner${corners.length > 1 ? 's' : ''}: keep tapping` : '';
+  bInput.value = corners.length > 2 && !huge ? corners.map(([a, b]) => `${a.toFixed(5)} ${b.toFixed(5)}`).join('; ') : '';
+  if (corners.length > 2 && !huge && (!haInput.value || haInput.dataset.auto)) { haInput.value = ha < 10 ? ha.toFixed(1) : Math.round(ha); haInput.dataset.auto = '1'; }
+  undoBtn.hidden = clearBtn.hidden = !corners.length;
+}
+haInput.addEventListener('input', () => { delete haInput.dataset.auto; });
+drawBtn.addEventListener('click', () => {
+  drawing = !drawing;
+  drawBtn.setAttribute('aria-pressed', String(drawing));
+  drawBtn.textContent = drawing ? 'Done drawing' : 'Draw the boundary';
+  if (drawing && map) {
+    if (lat.value) map.setView([+lat.value, +lng.value], Math.max(map.getZoom(), 15));
+    else if (map.getZoom() < 13) { drawing = false; drawBtn.setAttribute('aria-pressed', 'false'); drawBtn.textContent = 'Draw the boundary'; $('#pin-hint').textContent = 'Zoom in close to your land first (search above, or zoom the map), then press Draw the boundary.'; return; }
+  }
+  $('#pin-hint').textContent = drawing ? 'Tap each corner of the land in turn. The area updates as you go.' : 'Tap the map to place the pin. Or draw the boundary: tap each corner of the land. Search and map use OpenStreetMap.';
+  if (!drawing && corners.length > 2 && !lat.value) {
+    const c = corners.reduce((s, [a, b]) => [s[0] + a / corners.length, s[1] + b / corners.length], [0, 0]);
+    setPin(c[0], c[1], { note: ' (middle of the boundary)' });
+  }
+});
+undoBtn.addEventListener('click', () => { corners.pop(); drawShape(); });
+clearBtn.addEventListener('click', () => { corners = []; drawShape(); });
 function setPin(la, ln, { pan = false, note = '' } = {}) {
   lat.value = la.toFixed(5); lng.value = ln.toFixed(5);
   pinVal.textContent = `Pinned ${Math.abs(la).toFixed(4)}°${la < 0 ? 'S' : 'N'}, ${Math.abs(ln).toFixed(4)}°${ln < 0 ? 'W' : 'E'}${note}${la < -18.2 || la > -8 || ln < 21.8 || ln > 33.8 ? '. This is outside Zambia: please check.' : ''}`;
@@ -146,7 +191,7 @@ async function openMap() {
     const L = window.L;
     map = L.map($('#pin-map'), { scrollWheelZoom: false }).setView([-14.2, 28.3], 6); // Zambia
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
-    map.on('click', (ev) => setPin(ev.latlng.lat, ev.latlng.lng));
+    map.on('click', (ev) => { if (drawing) { corners.push([ev.latlng.lat, ev.latlng.lng]); drawShape(); } else setPin(ev.latlng.lat, ev.latlng.lng); });
     if (lat.value) setPin(+lat.value, +lng.value, { pan: true });
   }
   setTimeout(() => map.invalidateSize(), 50);
@@ -191,13 +236,13 @@ $('#pin-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.prev
 $('#pin-paste').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
 
 bindForm(form, {
-  onSent: () => { goStep(1); lat.value = lng.value = ''; pinVal.textContent = ''; $('#pin-check').hidden = true; $('#pin-paste').value = ''; marker?.remove(); marker = null; },
+  onSent: () => { goStep(1); corners = []; drawShape(); lat.value = lng.value = ''; pinVal.textContent = ''; $('#pin-check').hidden = true; $('#pin-paste').value = ''; marker?.remove(); marker = null; },
   subject: (d) => `Site survey enquiry: ${d.get('location')}`,
   summary: (d) => [
     `Name: ${d.get('name')}`, `Phone: ${d.get('phone')}`, `Email: ${d.get('email') || '-'}`,
     `Organisation: ${d.get('org') || '-'}`, `Location: ${d.get('location')}`,
     `Map pin: ${d.get('lat') ? `${d.get('lat')}, ${d.get('lng')} (https://www.google.com/maps?q=${d.get('lat')},${d.get('lng')})` : '-'}`,
-    `Hectares: ${d.get('hectares') || '-'}`, `Land: ${d.get('status')}`,
+    `Hectares: ${d.get('hectares') || '-'}`, `Boundary (lat lng, corners in order): ${d.get('boundary') || '-'}`, `Land: ${d.get('status')}`,
     `Interested in: ${d.getAll('interest').join(', ') || '-'}`, '', d.get('message') || '',
   ].join('\n'),
 });
@@ -277,7 +322,7 @@ if (farmCanvas && webglOK()) {
   import('./farm3d.js').then(({ initFarm }) => {
     const farm = initFarm(farmCanvas, {
       low: TOUCH || html.classList.contains('lite'),
-      drone: true,
+      drone: true, hud: true,
       labels: $('#fv-tags'),
       tip: $('#fv-tip'),
       onStats: (s, meta) => {
@@ -293,6 +338,8 @@ if (farmCanvas && webglOK()) {
     $$('[data-zoom]').forEach((b) => b.addEventListener('click', () => farm.zoom(b.dataset.zoom === 'in' ? 0.85 : 1.18)));
     bindInteract($('[data-interact]'), farm);
     $('#replay')?.addEventListener('click', () => farm.replay());
+    bindTour(farm, farmCanvas);
+    bindShare(farm, farmCanvas);
   }).catch((err) => { console.error('Survey viewer failed', err); html.classList.add('no-webgl'); });
 }
 
@@ -318,7 +365,7 @@ function initUnder(initFarm, canvas) {
   const range = $('#cut');
   let cutOn = true;
   const v = initFarm(canvas, {
-    trees: false, layer: 'under', labels: $('#under-tags'),
+    trees: false, layer: 'under', hud: true, labels: $('#under-tags'),
     onCut: (info) => {
       if (!info) { $('#u-ground').textContent = 'Whole farm'; $('#u-ground-s').textContent = 'Turn the cut-away on to read along a line'; $('#u-soil').textContent = '—'; $('#u-soil-s').textContent = 'National soil survey for this land'; return; }
       $('#u-ground').textContent = `${Math.round(info.zmin)}–${Math.round(info.zmax)} m`;
@@ -368,7 +415,7 @@ function initGround(initFarm, canvas) {
         : `<b>Workable.</b> A ${r.bar.toFixed(1)} bar change along this line can be evened out with pressure-compensating drippers.`;
   };
   const v = initFarm(canvas, {
-    trees: false, layer: 'earth', rotate: false,
+    trees: false, layer: 'earth', rotate: false, hud: true,
     onReady: (api) => show(api.setLine([250, 750], [300, 330])),
     onGroundClick: (pt) => {
       if (!start) { start = [pt.mx, pt.my]; v.clearLine(); if (cue) { cue.textContent = 'Now click where the line ends'; cue.style.opacity = 1; } return; }
@@ -383,6 +430,35 @@ function initGround(initFarm, canvas) {
     $('#slope-legend').hidden = k !== 'slope';
   }));
   bindViewerTools('ground', v);
+}
+
+/* Explore: site check, every figure worked out from the survey (assets/farm/farm-site.json) */
+const scGrid = $('#sc-grid');
+if (scGrid) {
+  fetch(new URL('../assets/farm/farm-site.json', import.meta.url)).then((r) => r.json()).then((d) => {
+    const n = (v) => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en-GB'));
+    const FIT = [['fields', 'a', 'Field crops and machinery', 'under 8°, soil 50 cm or deeper'], ['orchard', 'b', 'Orchards on the contour', 'under 15°'],
+      ['terrace', 'c', 'Tree crops on terraces', '15 to 25°'], ['natural', 'd', 'Very steep: keep natural, or terrace with care', 'over 25°']];
+    const tot = FIT.reduce((a, [k]) => a + d.fit[k], 0);
+    $('#sc-bar').innerHTML = FIT.map(([k, c]) => `<i class="lf--${c}" data-w="${(d.fit[k] / tot) * 100}"></i>`).join('');
+    $('#sc-legend').innerHTML = FIT.map(([k, c, name, rule]) => `<li><span><span class="lf lf--${c}"></span>${name}</span><b>${n(d.fit[k])} ha</b><span>${Math.round((d.fit[k] / tot) * 100)}% · ${rule}</span></li>`).join('');
+    $('#sc-bar').setAttribute('aria-label', FIT.map(([k, , name]) => `${name}: ${n(d.fit[k])} ha`).join(', '));
+    new IntersectionObserver(([e], o) => { if (!e.isIntersecting) return; o.disconnect(); $$('#sc-bar i').forEach((i) => { i.style.width = `${i.dataset.w}%`; }); }, { threshold: 0.4 }).observe($('#sc-bar'));
+    const w = d.water, s = d.soil, wetLittle = d.wet_ha < 0.5;
+    const cards = [
+      ['Slope', `${Math.round(d.slope.median)}°`, '', `Typical slope. ${n(d.slope.under8)} ha is under 8°, ${n(d.slope.over25)} ha is over 25°, and the ground rises ${d.relief} m from bottom to top.`, 'Roads, rows and pipes on the contour; the steepest ground kept under cover.'],
+      ['Soil depth', `${s.shallow_cm} cm`, 'is-warn', `${n(s.shallow)} ha has only ${s.shallow_cm} cm of soil on weathered granite; ${n(s.deep)} ha has ${s.deep_cm} cm.`, 'Trees on mounds or in ripped lines where the soil is thin; deep-rooted crops on the deep soil.'],
+      ['Groundwater', `${Math.round(w.gw_m)} m down`, 'is-water', `Nearest monitored well, ${w.well_km} km away, ${w.gw_year}. Lifting each cubic metre that far takes ${w.lift_kwh_m3} kWh, about ${w.lift_kwh_m3_pump} kWh with a pump and motor half efficient.`, 'Boreholes sited on mapped cracks in the rock; solar pumping and storage sized to this lift.'],
+      ['Erosion risk', `${n(d.erosion_ha)} ha`, 'is-warn', `Where runoff gathers on slopes steeper than 12°, along about ${Math.round(w.drain_km)} km of drainage lines.`, 'Contour banks, grassed waterways and cover crops on exactly these lines.'],
+      ['Wet ground', wetLittle ? 'Almost none' : `${n(d.wet_ha)} ha`, 'is-water', wetLittle ? 'Runoff leaves the farm quickly: almost no flat ground holds water after heavy rain.' : 'Flat ground where runoff collects after heavy rain.', wetLittle ? 'No drainage works needed; keep the natural drainage lines open.' : 'Drains or raised beds before planting.'],
+      ['Existing trees', `${n(d.trees.canopy_ha)} ha`, '', `Under tree canopy: ${d.trees.count.toLocaleString('en-GB')} trees counted, median ${d.trees.height} m tall.`, 'Every tree’s height and vigour is a baseline to measure the next season against.'],
+    ];
+    scGrid.innerHTML = cards.map(([h, v, cls, text, fix]) => `<li><h3>${h}</h3><div class="sc-v ${cls}">${v}</div><p>${text}</p><p class="sc-fix"><b>Improve</b>${fix}</p></li>`).join('');
+  }).catch(() => { $('#site-check')?.setAttribute('hidden', ''); });
+  $('[data-show-fit]')?.addEventListener('click', () => {
+    $('.seg [data-layer="fit"]')?.click();
+    $('#farm-canvas')?.closest('.p-twin')?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
+  });
 }
 
 /* Explore: switch the view of the farm from above */
@@ -451,7 +527,7 @@ if (storyCanvas && webglOK() && !html.classList.contains('lite')) {
       const engNote = $('.story__still[data-still="2"] .m-note'), engText = engNote?.textContent;
       const noteLine = (r) => { if (engNote && r && r.len > 5) engNote.textContent = `Drip line ${Math.round(r.len)} m · ground ${r.drop < 0 ? 'rises' : 'falls'} ${Math.round(Math.abs(r.drop))} m · water ${r.drop < 0 ? 'loses' : 'gains'} ${r.bar.toFixed(1)} bar · click two points to try another`; };
       const v = initFarm(storyCanvas, {
-        low: true, drone: true, layer: 'height', labels: $('#story-tags'), pins: $('#story-pins'),
+        low: true, drone: true, hud: true, layer: 'height', labels: $('#story-tags'), pins: $('#story-pins'),
         onReady: () => { storyCanvas.closest('.m-frame').classList.add('is-live'); go(step); },
         onGroundClick: (pt) => {
           if (step !== 2) return;
@@ -487,6 +563,77 @@ function bindInteract(btn, viewer) {
     btn.setAttribute('aria-pressed', String(on));
     btn.textContent = on ? 'Done' : 'Rotate';
     viewer.setInteractive(on);
+  });
+}
+
+/* Guided tour: steps through every view of the survey with a one-line caption */
+const TOUR = [
+  ['photo', 'The farm', 'every point is a laser measurement, coloured from an aerial photograph'],
+  ['height', 'Every tree', 'measured from the air: colour shows its height'],
+  ['ndvi', 'Crop vigour', 'from the near-infrared band: deep green is growing hard'],
+  ['flow', 'Water', 'where rain runs off, traced downhill over the measured ground'],
+  ['earth', 'Bare earth', 'the ground under the trees, with 5 m contours'],
+  ['fit', 'Land fit', 'what each part suits, from the measured slope and soil depth'],
+  ['under', 'Underground', 'thin soil on weathered granite, and water 100 m down'],
+];
+function bindTour(farm, canvas) {
+  const btn = $('#tour');
+  if (!btn) return;
+  const cap = document.createElement('p');
+  cap.className = 'fv-caption'; cap.setAttribute('aria-live', 'polite');
+  canvas.parentElement.append(cap);
+  let timer = 0, step = -1, auto = false;
+  const show = (i) => {
+    const [layer, title, text] = TOUR[i];
+    auto = true; $(`.seg [data-layer="${layer}"]`)?.click(); auto = false;
+    cap.innerHTML = `<b>${i + 1}/${TOUR.length} · ${title}</b>${text}`;
+    cap.classList.add('is-on');
+  };
+  const stop = () => {
+    if (step < 0) return;
+    clearTimeout(timer); step = -1;
+    cap.classList.remove('is-on');
+    btn.textContent = 'Take the tour'; btn.setAttribute('aria-pressed', 'false');
+  };
+  const next = () => {
+    step += 1;
+    if (step >= TOUR.length) { stop(); auto = true; $('.seg [data-layer="photo"]')?.click(); auto = false; return; }
+    show(step);
+    timer = setTimeout(next, REDUCED ? 7000 : 5500);
+  };
+  btn.addEventListener('click', () => {
+    if (step >= 0) { stop(); return; }
+    btn.textContent = 'Stop the tour'; btn.setAttribute('aria-pressed', 'true');
+    canvas.closest('.p-twin')?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
+    step = -1; next();
+  });
+  // any hands-on use ends the tour
+  canvas.addEventListener('pointerdown', stop);
+  $$('.seg [data-layer]').forEach((b) => b.addEventListener('click', () => { if (!auto) stop(); }));
+}
+
+/* Share this view: a link that opens the survey on the same view and angle */
+function bindShare(farm, canvas) {
+  const btn = $('#share-view');
+  const m = location.hash.match(/^#view=(\w+)\/([-\d.,]+)\/([-\d.,]+)$/);
+  if (m) {
+    const [layer, cam, tgt] = [m[1], m[2].split(',').map(Number), m[3].split(',').map(Number)];
+    if (cam.length === 3 && tgt.length === 3 && cam.concat(tgt).every(Number.isFinite)) {
+      $(`.seg [data-layer="${layer}"]`)?.click();
+      farm.view(...cam, ...tgt);
+      setTimeout(() => canvas.closest('.p-twin')?.scrollIntoView({ block: 'center' }), 300);
+    }
+  }
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const v = farm.getView();
+    const url = `${location.href.split('#')[0]}#view=${v.layer}/${v.cam.join(',')}/${v.target.join(',')}`;
+    const say = (t) => { const o = $('#fv-points'); if (o) o.textContent = t; };
+    try {
+      if (TOUCH && navigator.share) { await navigator.share({ title: 'Monesha survey view', url }); return; }
+      await navigator.clipboard.writeText(url);
+      say('Link copied · it opens this exact view');
+    } catch { say('Copy this link: ' + url); }
   });
 }
 

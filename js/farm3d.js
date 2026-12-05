@@ -18,7 +18,7 @@ const DEPTH = 125;         // metres of ground shown under the farm
 const D0 = 2;              // depth scale: shown depth = D0 * ln(1 + d / D0), so thin soil layers stay visible
 const showDepth = (d) => D0 * Math.log(1 + d / D0);
 const UNDER_K = 0.19, SKIRT_K = 0.035;   // scene units per shown metre, underground view / normal view
-const MODES = ['photo', 'height', 'ndvi', 'earth', 'flow', 'under'];
+const MODES = ['photo', 'height', 'ndvi', 'earth', 'flow', 'under', 'fit'];
 
 // Representative colours for the soil textures the survey reports (moist, sRGB)
 const TEXTURE_COLOURS = {
@@ -35,7 +35,7 @@ const TEXTURE_NAMES = { COSL: 'coarse sandy loam', SL: 'sandy loam', SCL: 'sandy
 
 const GLSL_COMMON = /* glsl */`
   uniform vec4 uMode;          // photo, height, ndvi, earth
-  uniform vec4 uMode2;         // flow, under
+  uniform vec4 uMode2;         // flow, under, land fit
   uniform float uReveal;       // drone pass position across the farm, -0.1 .. 1.1
   uniform float uTime;
   uniform float uUnit;         // metres -> scene units
@@ -97,7 +97,7 @@ const TREE_VERT = /* glsl */`
     float seen = smoothstep(uReveal - 0.04, uReveal, u);
     float edge = exp(-pow((u - uReveal) * 60.0, 2.0));
     vColor = mix(vColor, vec3(0.78, 0.95, 0.42), edge * 0.8);
-    vFade = (1.0 - seen) * clamp(1.0 - uMode.w * 0.96 - uMode2.y, 0.0, 1.0) * (1.0 - 0.8 * uMode2.x);
+    vFade = (1.0 - seen) * clamp(1.0 - uMode.w * 0.96 - uMode2.y - uMode2.z, 0.0, 1.0) * (1.0 - 0.8 * uMode2.x);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = vFade < 0.06 ? 0.0 : clamp(uSize * uPx / -mv.z, 1.0, 13.0) * vFade;
@@ -136,6 +136,7 @@ const GROUND_FRAG = /* glsl */`
   ${GLSL_COMMON}
   uniform sampler2D uPhoto, uNdvi, uFlow;
   uniform float uZlo, uRelief, uCont, uSlopeOn, uExag;
+  uniform float uSoilD[4];   // soil depth of each soil-survey unit, m
   varying vec2 vUv;
   varying float vZ;
   varying vec3 vWorld;
@@ -175,6 +176,12 @@ const GROUND_FRAG = /* glsl */`
     vec3 un = photo * 0.45 * (0.6 + 0.5 * shade);
     un = mix(un, toLinear(vec3(1.0, 0.85, 0.5)), bnd * 0.8);
     c += un * uMode2.y;
+    // Land fit: what each spot suits, from the measured slope and the soil depth (a simplified guide)
+    int fu = int(floor(F.b * 255.0 / 60.0 + 0.5)) - 1;
+    float sd = fu == 0 ? uSoilD[0] : fu == 1 ? uSoilD[1] : fu == 2 ? uSoilD[2] : fu == 3 ? uSoilD[3] : 0.0;
+    vec3 fitC = (sl < 8.0 && sd >= 0.5) ? vec3(0.42, 0.78, 0.30) : sl < 15.0 ? vec3(0.80, 0.86, 0.36) : sl < 25.0 ? vec3(0.90, 0.60, 0.22) : vec3(0.52, 0.47, 0.44);
+    vec3 fit = mix(toLinear(fitC) * (0.55 + 0.6 * shade), photo * 0.5, 0.18);
+    c += fit * uMode2.z;
     // The drone pass reveals the ground too
     float u = vUv.x * 0.82 + (1.0 - vUv.y) * 0.18;
     float seen = smoothstep(uReveal - 0.04, uReveal, u);
@@ -285,7 +292,7 @@ async function fetchJSON(u) { const r = await fetch(u); if (!r.ok) throw new Err
 function loadTex(u) { return new Promise((res, rej) => new THREE.TextureLoader().load(u, res, undefined, rej)); }
 const lin = (c) => new THREE.Vector3(...c);
 
-export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGroundClick, labels, tip, low = false, trees: withTrees = true, layer: startLayer = null, rotate = true, drone: withDrone = false, pins: pinRoot = null } = {}) {
+export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGroundClick, labels, tip, low = false, trees: withTrees = true, layer: startLayer = null, rotate = true, drone: withDrone = false, pins: pinRoot = null, hud = false } = {}) {
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DPR = devicePixelRatio || 1;
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: DPR < 1.5 && !low, powerPreference: 'high-performance' });
@@ -331,8 +338,8 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
       mode = name;
       const i = MODES.indexOf(name);
       const w = MODES.map((_, k) => (k === i ? 1 : 0));
-      target.set(w[0], w[1], w[2], w[3]); target2.set(w[4], w[5], 0, 0);
-      if (name === 'under' || name === 'earth') clearPick();
+      target.set(w[0], w[1], w[2], w[3]); target2.set(w[4], w[5], w[6], 0);
+      clearPick();   // a reading belongs to the view it was taken in
       frameGoal = name === 'under' ? { elev: 0.2, dist: 14.5 } : { elev: 0.4, dist: 13.5 };
       framing = 1;
     },
@@ -348,6 +355,11 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
     /** Lay a line on the ground between two points (metres from the SW corner); returns its measured profile. */
     setLine(a, b) { return ground ? drawLine(a, b) : null; },
     clearLine() { if (line) { scene.remove(line); line = null; } },
+    /** The current view (layer, camera, target), rounded, for a share link. */
+    getView() {
+      const r = (v) => Math.round(v * 100) / 100;
+      return { layer: mode, cam: camera.position.toArray().map(r), target: controls.target.toArray().map(r) };
+    },
     /** Move the cut-away slowly back and forth across the farm. */
     sweepCut(on) { sweep = on; if (!on) api.setCut(null); },
     /** Markers pinned to the ground: [{ k, label, mx, my }] (metres from the SW corner); null clears them. */
@@ -400,7 +412,7 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
     for (let i = 0; i < pos.count; i++) pos.setY(i, (aH[i] * zr + meta.zlo - zmid) * EX * UNIT);
     g.computeBoundingBox();
     ground = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...uniforms, uPhoto: { value: photo }, uNdvi: { value: ndvi }, uFlow: { value: flow }, uExag: { value: EX }, uZmid: { value: zmid }, uZr: { value: zr }, uZlo: { value: meta.zlo }, uRelief: { value: meta.relief || 30 }, uCont: { value: meta.contour || 1 } },
+      uniforms: { ...uniforms, uPhoto: { value: photo }, uNdvi: { value: ndvi }, uFlow: { value: flow }, uExag: { value: EX }, uZmid: { value: zmid }, uZr: { value: zr }, uZlo: { value: meta.zlo }, uRelief: { value: meta.relief || 30 }, uCont: { value: meta.contour || 1 }, uSoilD: { value: [0, 1, 2, 3].map((k) => { const u = und.units[Math.min(k, und.units.length - 1)]; const soil = u.horizons.filter((h) => !ROCK_TEXTURES.includes(h.texture)); return soil.at(-1).bottom_cm / 100; }) } },
       vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, extensions: { derivatives: true },
     }));
     scene.add(ground);
@@ -609,6 +621,86 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
     return { len, zA: prof[0], zB: prof[N - 1], drop, bar: Math.abs(drop) * 0.0981, slope: Math.abs(drop) / len, steep, high: Math.max(...prof), low: Math.min(...prof) };
   }
 
+  /* ---------- Readings at a spot on the ground ---------- */
+  function soilAt(mx, my) {
+    try {
+      if (!(flowPx instanceof HTMLCanvasElement)) {
+        const cv = document.createElement('canvas'); cv.width = flowPx.width; cv.height = flowPx.height;
+        cv.getContext('2d', { willReadFrequently: true }).drawImage(flowPx, 0, 0); flowPx = cv;
+      }
+      const W = flowPx.width, H = flowPx.height;
+      const px = Math.min(W - 1, Math.max(0, Math.round((mx / meta.size) * (W - 1))));
+      const py = Math.min(H - 1, Math.max(0, Math.round((1 - my / meta.size) * (H - 1))));
+      const u = Math.round(flowPx.getContext('2d').getImageData(px, py, 1, 1).data[2] / 60) - 1;
+      return under.units[u] || null;
+    } catch { return null; }
+  }
+  function soilText(u) {
+    if (!u) return '';
+    const soil = u.horizons.filter((h) => !ROCK_TEXTURES.includes(h.texture)), base = soil.at(-1).bottom_cm;
+    const name = TEXTURE_NAMES[soil[0].texture] || soil[0].texture.toLowerCase();
+    const onRock = u.horizons.length > soil.length;
+    return `${name[0].toUpperCase() + name.slice(1)}, ${base} cm${onRock ? ', on weathered granite' : ' deep'}`;
+  }
+  function showGround(pt, e, r) {
+    if (!tip) return;
+    const mx = pt.x / UNIT + meta.size / 2, my = -pt.z / UNIT + meta.size / 2;
+    const [c, rr] = toGrid(mx, my), d = 3, k = (meta.ground - 1) / meta.size;
+    const z = metresZ(c, rr);
+    const gx = (metresZ(c + d * k, rr) - metresZ(c - d * k, rr)) / (2 * d), gy = (metresZ(c, rr - d * k) - metresZ(c, rr + d * k)) / (2 * d);
+    const slope = Math.atan(Math.hypot(gx, gy)) * 180 / Math.PI;
+    const soil = soilText(soilAt(mx, my));
+    tip.hidden = false;
+    tip.innerHTML = `<b>The ground here</b><span>${Math.round(z)} m above sea level · slope ${Math.round(slope)}°</span>${soil ? `<span>${soil}</span>` : ''}`;
+    placeTip(e, r);
+  }
+  /** Put the reading beside the tap, always inside the frame. */
+  function placeTip(e, r) {
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    tip.dataset.side = 'free';
+    const w = tip.offsetWidth, h = tip.offsetHeight, pad = 8;
+    let left = x > r.width / 2 ? x - w - 14 : x + 14;
+    left = Math.max(pad, Math.min(r.width - w - pad, left));
+    let top = y - h / 2;
+    if (w > r.width * 0.6) top = y + h + 20 < r.height ? y + 18 : y - h - 18;   // narrow screens: above or below the tap instead
+    top = Math.max(pad, Math.min(r.height - h - pad, top));
+    tip.style.setProperty('--x', `${left}px`);
+    tip.style.setProperty('--y', `${top}px`);
+  }
+
+  /* ---------- Compass and scale bar ---------- */
+  let compass = null, scaleBar = null;
+  if (hud && canvas.parentElement) {
+    compass = document.createElement('div');
+    compass.className = 'fv-compass'; compass.setAttribute('aria-hidden', 'true');
+    compass.innerHTML = '<i></i><b>N</b>';
+    scaleBar = document.createElement('div');
+    scaleBar.className = 'fv-scale'; scaleBar.setAttribute('aria-hidden', 'true');
+    scaleBar.innerHTML = '<i></i><span></span>';
+    canvas.parentElement.append(compass, scaleBar);
+  }
+  const hA = new THREE.Vector3(), hB = new THREE.Vector3(), right = new THREE.Vector3();
+  let hudLast = '';
+  function placeHud() {
+    if (!compass || !meta) return;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    hA.copy(controls.target).project(camera);
+    hB.copy(controls.target).add(new THREE.Vector3(0, 0, -1)).project(camera);   // north is -z
+    const ang = Math.atan2((hB.x - hA.x) * w, (hB.y - hA.y) * h);
+    // metres per pixel at the middle of the farm, along the screen's horizontal
+    right.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+    hB.copy(controls.target).addScaledVector(right, 100 * UNIT).project(camera);
+    const pxPer100 = Math.hypot((hB.x - hA.x) * w / 2, (hB.y - hA.y) * h / 2);
+    const L = [50, 100, 200, 250, 500].find((m) => (m / 100) * pxPer100 >= 56) || 500;
+    const px = Math.round((L / 100) * pxPer100);
+    const key = `${ang.toFixed(2)}|${px}`;
+    if (key === hudLast) return;
+    hudLast = key;
+    compass.style.setProperty('--a', `${ang}rad`);
+    scaleBar.style.setProperty('--w', `${px}px`);
+    scaleBar.lastChild.textContent = `${L} m`;
+  }
+
   /* ---------- The survey drone: flies the scan lines, then patrols ---------- */
   const dPos = new THREE.Vector3(), dGoal = new THREE.Vector3();
   let dHeading = 0, dInit = false;
@@ -752,8 +844,8 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
       controls.autoRotate = false;
       return;
     }
-    if (!trees || mode === 'under' || mode === 'earth') return;
     if (!hit) return clearPick();
+    if (!trees || mode === 'under' || mode === 'earth') { pick.set(0, 0, 0); showGround(hit.point, e, r); controls.autoRotate = false; return; }
     // walk the ray towards the ground hit and stop at the first tree crown it passes through
     const S = meta.size, from = ray.ray.origin, to = hit.point;
     let found = null;
@@ -767,14 +859,12 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
       if (p.y <= groundY + (t[2] / 10) * EX * UNIT * 1.1) found = t;
     }
     if (!found) { const mx = to.x / UNIT + S / 2, my = -to.z / UNIT + S / 2; found = nearestTree(mx, my, 3); }
-    if (!found) return clearPick();
+    if (!found) { pick.set(0, 0, 0); showGround(to, e, r); controls.autoRotate = false; return; }
     pick.set(found[0], found[1], Math.max(1.5, found[3] / 10));
     if (tip) {
       tip.hidden = false;
       tip.innerHTML = `<b>One tree, measured</b><span>${(found[2] / 10).toFixed(1)} m tall · crown about ${(found[3] / 5).toFixed(1)} m across</span>`;
-      tip.style.setProperty('--x', `${e.clientX - r.left}px`);
-      tip.style.setProperty('--y', `${e.clientY - r.top}px`);
-      tip.dataset.side = e.clientX - r.left > r.width * 0.6 ? 'left' : 'right';
+      placeTip(e, r);
     }
     controls.autoRotate = false;
   });
@@ -824,6 +914,7 @@ export function initFarm(canvas, { onStats, onProgress, onReady, onCut, onGround
     renderer.render(scene, camera);
     placeLabels();
     placePins();
+    placeHud();
     loop();
   };
   const loop = () => { if (visible && !raf && !document.hidden) raf = requestAnimationFrame(frame); };

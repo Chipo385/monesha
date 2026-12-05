@@ -98,6 +98,7 @@
               <button role="radio" aria-checked="false" tabindex="-1" data-layer="ndvi">Vigour</button>
               <button role="radio" aria-checked="false" tabindex="-1" data-layer="flow">Water flow</button>
               <button role="radio" aria-checked="false" tabindex="-1" data-layer="earth">Bare earth</button>
+              <button role="radio" aria-checked="false" tabindex="-1" data-layer="fit">Land fit</button>
               <button role="radio" aria-checked="false" tabindex="-1" data-layer="under">Underground</button>
             </div>
           </div>
@@ -118,7 +119,9 @@
             <div class="p-season fv__bar">
               <button class="hud__play" id="replay" type="button"><span class="hud__play-i" aria-hidden="true"></span><span class="hud__play-t">Replay the scan</span></button>
               <output class="hud__stage" id="fv-points" aria-live="polite">Streaming laser returns</output>
-              <span class="fv__hint" data-touch-text="Tap a tree to measure it">Click a tree to measure it</span>
+              <button class="btn btn--ghost btn--sm fv__btn" type="button" id="tour" aria-pressed="false">Take the tour</button>
+              <button class="btn btn--ghost btn--sm fv__btn" type="button" id="share-view">Share this view</button>
+              <span class="fv__hint" data-touch-text="Tap a tree or the ground to measure it">Click a tree or the ground to measure it</span>
             </div>
             <dl class="stats">
               <div><dt>Trees counted</dt><dd id="s-trees">—</dd></div>
@@ -132,6 +135,7 @@
               <span data-for="ndvi">Bare <i style="--g:linear-gradient(90deg,#8c5c38,#dbbd61,#94c24d,#2e8f38,#0a5724)"></i> Vigorous (near-infrared)</span>
               <span data-for="flow">Where rain runs off, traced downhill over the measured ground</span>
               <span data-for="earth">The ground under the trees and bush · 5 m contours</span>
+              <span data-for="fit"><b class="lf lf--a"></b>Field crops <b class="lf lf--b"></b>Orchards on the contour <b class="lf lf--c"></b>Terraces <b class="lf lf--d"></b>Very steep · from slope and soil depth</span>
               <span data-for="under">Soil from the national soil survey for this land · groundwater from the nearest monitored well · the top metres are drawn larger so the thin soil shows</span>
             </div>
           </div>
@@ -332,11 +336,17 @@
                   <div class="pin__search"><input id="pin-q" type="search" aria-label="Search for a place in Zambia" placeholder="Search a town, district or farm"><button class="btn btn--ghost btn--sm" type="button" data-pin-search>Search</button></div>
                   <ul class="pin__results" id="pin-results"></ul>
                   <div class="pin__map" id="pin-map"></div>
-                  <p class="form__hint">Tap the map to place the pin. Search and map use OpenStreetMap.</p>
+                  <div class="pin__draw">
+                    <button class="btn btn--ghost btn--sm" type="button" data-draw aria-pressed="false">Draw the boundary</button>
+                    <button class="btn btn--ghost btn--sm" type="button" data-draw-undo hidden>Undo point</button>
+                    <button class="btn btn--ghost btn--sm" type="button" data-draw-clear hidden>Clear</button>
+                    <output class="pin__area" id="pin-area" aria-live="polite"></output>
+                  </div>
+                  <p class="form__hint" id="pin-hint">Tap the map to place the pin. Or draw the boundary: tap each corner of the land. Search and map use OpenStreetMap.</p>
                 </div>
                 <p class="pin__val" id="pin-val" role="status"></p>
                 <a class="link-arrow" id="pin-check" target="_blank" rel="noopener" hidden>Check it in Google Maps</a>
-                <input type="hidden" name="lat"><input type="hidden" name="lng">
+                <input type="hidden" name="lat"><input type="hidden" name="lng"><input type="hidden" name="boundary">
               </div>
             </div>
             <button class="btn btn--primary" type="button" data-next>Continue</button>

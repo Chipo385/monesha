@@ -98,6 +98,7 @@
               <button role="radio" aria-checked="false" tabindex="-1" data-layer="ndvi">Vigour</button>
               <button role="radio" aria-checked="false" tabindex="-1" data-layer="flow">Water flow</button>
               <button role="radio" aria-checked="false" tabindex="-1" data-layer="earth">Bare earth</button>
+              <button role="radio" aria-checked="false" tabindex="-1" data-layer="fit">Land fit</button>
               <button role="radio" aria-checked="false" tabindex="-1" data-layer="under">Underground</button>
             </div>
           </div>
@@ -118,7 +119,9 @@
             <div class="p-season fv__bar">
               <button class="hud__play" id="replay" type="button"><span class="hud__play-i" aria-hidden="true"></span><span class="hud__play-t">Replay the scan</span></button>
               <output class="hud__stage" id="fv-points" aria-live="polite">Streaming laser returns</output>
-              <span class="fv__hint" data-touch-text="Tap a tree to measure it">Click a tree to measure it</span>
+              <button class="btn btn--ghost btn--sm fv__btn" type="button" id="tour" aria-pressed="false">Take the tour</button>
+              <button class="btn btn--ghost btn--sm fv__btn" type="button" id="share-view">Share this view</button>
+              <span class="fv__hint" data-touch-text="Tap a tree or the ground to measure it">Click a tree or the ground to measure it</span>
             </div>
             <dl class="stats">
               <div><dt>Trees counted</dt><dd id="s-trees">—</dd></div>
@@ -132,6 +135,7 @@
               <span data-for="ndvi">Bare <i style="--g:linear-gradient(90deg,#8c5c38,#dbbd61,#94c24d,#2e8f38,#0a5724)"></i> Vigorous (near-infrared)</span>
               <span data-for="flow">Where rain runs off, traced downhill over the measured ground</span>
               <span data-for="earth">The ground under the trees and bush · 5 m contours</span>
+              <span data-for="fit"><b class="lf lf--a"></b>Field crops <b class="lf lf--b"></b>Orchards on the contour <b class="lf lf--c"></b>Terraces <b class="lf lf--d"></b>Very steep · from slope and soil depth</span>
               <span data-for="under">Soil from the national soil survey for this land · groundwater from the nearest monitored well · the top metres are drawn larger so the thin soil shows</span>
             </div>
           </div>
@@ -359,11 +363,30 @@
       </div>
     </section>
 
+    <!-- SITE CHECK -->
+    <section class="section" id="site-check" aria-labelledby="sc-title">
+      <div class="wrap">
+        <header class="section__head">
+          <p class="kicker">06 · Site check</p>
+          <h2 id="sc-title">Is this the right land? <em>Measured, not guessed.</em></h2>
+          <p>Before anyone buys, plants or drills, the survey answers the questions that decide it. Every figure below is worked out from this farm’s laser survey, its soil survey and the nearest monitored well. Your land gets the same check.</p>
+        </header>
+        <div class="sc-fit card">
+          <div class="sc-fit__head"><h3>What the land suits</h3><button class="btn btn--ghost btn--sm" type="button" data-show-fit>See it in 3D</button></div>
+          <div class="sc-bar" id="sc-bar" role="img" aria-label="How the farm divides by land fit"></div>
+          <ul class="sc-legend" id="sc-legend"></ul>
+          <p class="sc-note">A simplified guide from slope and soil depth alone. The full plan also weighs climate, water and the crop you have in mind.</p>
+        </div>
+        <ul class="sc-grid" id="sc-grid" aria-live="polite"></ul>
+        <p class="caption mono">Example data, outside Zambia · every figure from the survey of this one farm</p>
+      </div>
+    </section>
+
     <!-- DELIVERABLES -->
     <section class="section" id="receive" aria-labelledby="receive-title">
       <div class="wrap">
         <header class="section__head">
-          <p class="kicker">06 · What you receive</p>
+          <p class="kicker">07 · What you receive</p>
           <h2 id="receive-title">Evidence you can <em>hold, share and build from</em>.</h2>
           <p>Every engagement ends in things your agronomist, contractor, board and bank can use: a written report, the 3D model online, and files that drop straight into design software and farm machinery.</p>
         </header>
